@@ -1,0 +1,23 @@
+# Salidas y descargas de armar.sh (no versionar)
+armado/
+cache/
+descargas/
+capturas/
+*.tar
+*.tar.gz
+*.tar.xz
+*.xpi
+*.apk
+*.img
+*.bin
+backup*/
+# Datos privados locales (nombres de redes, etc.)
+.privado-redes.txt
+# Basura de Python y de sistemas
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+desktop.ini
+.superpowers/
+*-cambios.md

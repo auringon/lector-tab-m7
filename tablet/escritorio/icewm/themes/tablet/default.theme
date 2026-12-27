@@ -1,0 +1,41 @@
+ThemeDescription="Tablet"
+Look=flat
+TitleBarHeight=52
+BorderSizeX=2
+BorderSizeY=2
+DlgBorderSizeX=2
+DlgBorderSizeY=2
+CornerSizeX=30
+CornerSizeY=30
+TitleButtonsLeft="s"
+TitleButtonsRight="x"
+TitleButtonsSupported="x"
+TitleFontNameXft="Inter 18pt:pixelsize=22"
+MenuFontNameXft="Inter 18pt:pixelsize=24"
+StatusFontNameXft="Inter 18pt:pixelsize=22"
+NormalButtonFontNameXft="Inter 18pt:pixelsize=22"
+ActiveButtonFontNameXft="Inter 18pt:pixelsize=22"
+ToolButtonFontNameXft="Inter 18pt:pixelsize=22"
+NormalTaskBarFontNameXft="Inter 18pt:pixelsize=20"
+ActiveTaskBarFontNameXft="Inter 18pt:pixelsize=20"
+ClockFontNameXft="Inter 18pt:pixelsize=26"
+ApmFontNameXft="Inter 18pt:pixelsize=22"
+ToolTipFontNameXft="Inter 18pt:pixelsize=20"
+TaskBarClockLeds=0
+ColorNormalTitleBar="#ffffff"
+ColorActiveTitleBar="#000000"
+ColorNormalTitleBarText="#555555"
+ColorActiveTitleBarText="#ffffff"
+ColorNormalBorder="#ffffff"
+ColorActiveBorder="#000000"
+ColorDefaultTaskBar="#ffffff"
+ColorNormalTaskBarApp="#ffffff"
+ColorNormalTaskBarAppText="#000000"
+ColorActiveTaskBarApp="#000000"
+ColorActiveTaskBarAppText="#ffffff"
+ColorClock="#ffffff"
+ColorClockText="#000000"
+ColorApm="#ffffff"
+ColorApmText="#000000"
+ColorNormalButton="#ffffff"
+ColorNormalButtonText="#000000"

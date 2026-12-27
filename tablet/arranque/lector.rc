@@ -1,0 +1,15 @@
+# Tablet lectora: init arranca Linux (/data/linux) en lugar de Android
+service lector /system/bin/lector-arranque.sh
+    user root
+    group root input log adb sdcard_rw sdcard_r net_bt_admin net_bt inet net_bw_stats readproc uhid
+    seclabel u:r:phhsu_daemon:s0
+    disabled
+    oneshot
+
+on zygote-start
+    stop zygote
+    stop zygote_secondary
+    stop bootanim
+
+on nonencrypted
+    start lector

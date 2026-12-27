@@ -1,0 +1,33 @@
+# Paquetes de Alpine (armv7, v3.25) instalados en la tableta. Los de compilar (gcc, musl-dev,
+# linux-headers) hacen falta: reinicia.sh compila alli botones.c, papel.c y novt.c.
+adwaita-icon-theme
+alsa-utils
+dbus
+firefox-esr
+font-dejavu
+gcc
+gtk+3.0-lang
+icewm
+iw
+libfm-lang
+librsvg
+linux-headers
+mpv
+musl-dev
+musl-utils
+netsurf
+pcmanfm
+pcmanfm-lang
+python3
+python3-tkinter
+svkbd
+wpa_supplicant
+xdotool
+xf86-input-evdev
+xf86-video-fbdev
+xinput
+xorg-server
+xrandr
+xrdb
+xset
+xterm

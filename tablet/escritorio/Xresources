@@ -1,0 +1,24 @@
+Xft.dpi: 144
+
+svkbd.background: #ebebeb
+svkbd.foreground: #111111
+svkbd.shiftbackground: #d8d8d8
+svkbd.shiftforeground: #666666
+svkbd.ABCbackground: #ffffff
+svkbd.ABCforeground: #111111
+svkbd.ABCshiftbackground: #ffffff
+svkbd.ABCshiftforeground: #666666
+svkbd.pressbackground: #888888
+svkbd.pressforeground: #ffffff
+svkbd.pressshiftbackground: #888888
+svkbd.pressshiftforeground: #ffffff
+svkbd.highlightbackground: #bbbbbb
+svkbd.highlightforeground: #111111
+svkbd.highlightshiftbackground: #bbbbbb
+svkbd.highlightshiftforeground: #111111
+svkbd.overlaybackground: #ffffff
+svkbd.overlayforeground: #111111
+svkbd.overlayshiftbackground: #ffffff
+svkbd.overlayshiftforeground: #111111
+svkbd.windowbackground: #cccccc
+svkbd.windowforeground: #111111

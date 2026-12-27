@@ -1,0 +1,34 @@
+#!/bin/sh
+# Dentro de Alpine: Xorg + botones + KOReader como inicio. Las demas ventanas se abren desde el (ventana.sh)
+cd /root; export TZ='<-03>3' LANG=es_ES.UTF-8 XDG_RUNTIME_DIR=/tmp/run
+mkdir -p -m 700 $XDG_RUNTIME_DIR
+rm -f /tmp/pedido /tmp/directo /tmp/.X0-lock /tmp/.X11-unix/X0 /dev/input/tactil
+rm -f /tmp/pan; mkfifo /tmp/pan
+sh /root/musica.sh stop
+/root/papel > /root/papel.txt 2>&1 # tono papel por hardware
+[ -s .brillo ] && cat .brillo > /sys/class/leds/lcd-backlight/brightness
+/root/botones ${REPOSO:-600} > /root/botones.txt 2>&1 &
+B=$!
+i=0; while [ ! -e /dev/input/tactil ] && [ $i -lt 20 ]; do sleep 0.2; i=$((i+1)); done
+LD_PRELOAD=/root/novt.so /usr/libexec/Xorg :0 vt7 -nocursor -noreset -sharevts -novtswitch -keeptty -nolisten tcp -config /root/xorg.conf -logfile /root/xorg.log > /root/xorg.out 2>&1 &
+X=$!
+export DISPLAY=:0
+i=0; while [ ! -S /tmp/.X11-unix/X0 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done
+[ -e /etc/wifi/apagado ] || sh /root/red.sh si > /root/red.txt 2>&1 &
+xrdb -merge /root/.Xresources
+( while kill -0 $X 2>/dev/null; do icewm; sleep 1; done ) > /root/icewm.txt 2>&1 &
+[ -e /root/.config/koreader/.tablet-3 ] || ( cd /opt/koreader/lib/koreader && ./luajit /root/preajustes.lua ) > /root/preajustes.txt 2>&1
+fallas=0; res=falla
+while [ $fallas -lt 3 ]; do
+  t0=$(date +%s)
+  sh /root/abrir-lector.sh & K=$!
+  while kill -0 $K 2>/dev/null && kill -0 $X 2>/dev/null && [ ! -f /tmp/pedido ]; do sleep 1; done
+  if [ -f /tmp/pedido ]; then
+    res=$(cat /tmp/pedido); L=$(pidof luajit); [ -n "$L" ] && kill -TERM $L && sleep 2; break
+  fi
+  kill -0 $X 2>/dev/null || break
+  if [ $(( $(date +%s) - t0 )) -lt 20 ]; then fallas=$((fallas+1)); else fallas=0; fi
+done
+sh /root/musica.sh stop
+kill $B $X 2>/dev/null; sleep 1; sync
+echo "$res" > /root/resultado

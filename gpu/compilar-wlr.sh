@@ -38,7 +38,7 @@ mount -t proc proc "$W/proc" && mount -t tmpfs -o mode=755 tmpfs "$W/dev" \
 en() { chroot "$W" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root sh -c "$1"; }
 enu() { chroot --userspec="$OWN:$OWN" "$W" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp sh -c "$1"; }
 echo "== dependencias (apk antes de desempaquetar contenido del usuario)"
-en 'apk add --no-cache meson ninja pkgconf wayland-dev wayland-protocols pixman-dev libxkbcommon-dev libinput-dev eudev-dev libdrm-dev mesa-dev hwdata-dev libseat-dev 2>&1 | tail -3'
+en 'apk add --no-cache meson ninja pkgconf wayland-dev wayland-protocols pixman-dev libxkbcommon-dev libinput-dev eudev-dev libdrm-dev mesa-dev hwdata-dev libseat-dev xcb-util-wm-dev xcb-util-renderutil-dev xcb-util-image-dev xcb-util-errors-dev libxcb-dev xwayland-dev 2>&1 | tail -3'
 echo "== libhybris dentro del chroot (solo ./opt/hybris, con tu uid)"
 rm -rf "$W/opt/hybris"
 install -d -o "$OWN" -g "$OWN" -m 755 "$W/opt/hybris" || exit 1

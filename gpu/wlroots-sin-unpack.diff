@@ -1,0 +1,75 @@
+diff --git a/render/gles2/texture.c b/render/gles2/texture.c
+index 179bfd8..d84fa9f 100644
+--- a/render/gles2/texture.c
++++ b/render/gles2/texture.c
+@@ -1,4 +1,5 @@
+ #include <assert.h>
++#include <string.h>
+ #include <drm_fourcc.h>
+ #include <GLES2/gl2.h>
+ #include <GLES2/gl2ext.h>
+@@ -60,16 +61,25 @@ static bool gles2_texture_write_pixels(struct wlr_texture *wlr_texture,
+ 
+ 	glBindTexture(GL_TEXTURE_2D, texture->tex);
+ 
+-	glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, stride / (fmt->bpp / 8));
+-	glPixelStorei(GL_UNPACK_SKIP_PIXELS_EXT, src_x);
+-	glPixelStorei(GL_UNPACK_SKIP_ROWS_EXT, src_y);
+-
++	/* Mali-400: sin GL_EXT_unpack_subimage; se copian las filas a un bloque compacto */
++	uint32_t bytes_px = fmt->bpp / 8;
++	uint8_t *tight = malloc((size_t)width * height * bytes_px);
++	if (tight == NULL) {
++		wlr_log(WLR_ERROR, "Allocation failed");
++		glBindTexture(GL_TEXTURE_2D, 0);
++		pop_gles2_debug(texture->renderer);
++		wlr_egl_unset_current(texture->renderer->egl);
++		return false;
++	}
++	for (uint32_t y = 0; y < height; y++) {
++		memcpy(tight + (size_t)y * width * bytes_px,
++			(const uint8_t *)data + (size_t)(src_y + y) * stride + (size_t)src_x * bytes_px,
++			(size_t)width * bytes_px);
++	}
++	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+ 	glTexSubImage2D(GL_TEXTURE_2D, 0, dst_x, dst_y, width, height,
+-		fmt->gl_format, fmt->gl_type, data);
+-
+-	glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, 0);
+-	glPixelStorei(GL_UNPACK_SKIP_PIXELS_EXT, 0);
+-	glPixelStorei(GL_UNPACK_SKIP_ROWS_EXT, 0);
++		fmt->gl_format, fmt->gl_type, tight);
++	free(tight);
+ 
+ 	glBindTexture(GL_TEXTURE_2D, 0);
+ 
+@@ -164,10 +174,26 @@ struct wlr_texture *gles2_texture_from_pixels(struct wlr_renderer *wlr_renderer,
+ 	glGenTextures(1, &texture->tex);
+ 	glBindTexture(GL_TEXTURE_2D, texture->tex);
+ 
+-	glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, stride / (fmt->bpp / 8));
++	/* Mali-400: sin GL_EXT_unpack_subimage; copia compacta */
++	uint32_t bytes_px = fmt->bpp / 8;
++	uint8_t *tight = malloc((size_t)width * height * bytes_px);
++	if (tight == NULL) {
++		wlr_log(WLR_ERROR, "Allocation failed");
++		glBindTexture(GL_TEXTURE_2D, 0);
++		pop_gles2_debug(renderer);
++		wlr_egl_unset_current(renderer->egl);
++		free(texture);
++		return NULL;
++	}
++	for (uint32_t y = 0; y < height; y++) {
++		memcpy(tight + (size_t)y * width * bytes_px,
++			(const uint8_t *)data + (size_t)y * stride,
++			(size_t)width * bytes_px);
++	}
++	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+ 	glTexImage2D(GL_TEXTURE_2D, 0, fmt->gl_format, width, height, 0,
+-		fmt->gl_format, fmt->gl_type, data);
+-	glPixelStorei(GL_UNPACK_ROW_LENGTH_EXT, 0);
++		fmt->gl_format, fmt->gl_type, tight);
++	free(tight);
+ 
+ 	glBindTexture(GL_TEXTURE_2D, 0);
+ 

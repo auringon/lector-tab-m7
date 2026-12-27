@@ -5,11 +5,11 @@ export PKG_CONFIG_PATH=/opt/hybris/lib/pkgconfig
 export LDFLAGS="-L/opt/hybris/lib -Wl,-rpath-link,/opt/hybris/lib"
 export CFLAGS="-I/wlr-hdr -D_GNU_SOURCE -include errno.h -include /mnt/work/src/hybris/include/hybris/common/musl_extra.h" CXXFLAGS="-I/wlr-hdr"
 cd /mnt/work/wlr/wlroots
-[ -d build ] || meson setup build --prefix=/opt/wlr -Dexamples=false -Dxwayland=disabled -Dx11-backend=disabled
+[ -d build ] || meson setup build --prefix=/opt/wlr -Dexamples=false -Dxwayland=enabled -Dx11-backend=disabled
 ninja -C build install
 echo WLROOTS_OK
 cd /mnt/work/wlr/cage
 export PKG_CONFIG_PATH=/opt/wlr/lib/pkgconfig:/opt/hybris/lib/pkgconfig
-[ -d build ] || meson setup build --prefix=/opt/wlr -Dxwayland=false
+[ -d build ] || meson setup build --prefix=/opt/wlr -Dxwayland=true
 ninja -C build install
 echo CAGE_OK

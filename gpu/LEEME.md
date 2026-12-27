@@ -45,3 +45,18 @@ Lo que hizo falta, por orden de aparicion:
 
 Pendiente: integrar en el arranque normal (hoy la prueba apaga el servicio `lector`), rotacion, entrada tactil,
 y adaptar KOReader/IceWM/Firefox al compositor (XWayland).
+
+## Estado (27/12/2026, noche): KOReader dentro de cage, con la GPU
+
+`probar-koreader.sh` corre KOReader (SDL en modo X11, sin `KO_TABLETA`) como cliente de XWayland dentro de cage:
+se ve la pantalla de inicio completa en 600x1024, con tactil (libinput + udevd dentro del chroot).
+KOReader con el driver Wayland de SDL3 NO dibuja (nunca adjunta un buffer): usar XWayland.
+
+Arreglos que hicieron falta ademas de los anteriores:
+- `udevd` + `udevadm trigger` dentro del chroot (si no, libinput dice "no input devices"); nodos `/dev/input/event*`;
+- `cage` bloquea SIGUSR1 en `main()` (parche en `bajar-wlr.sh`): XWayland avisa con esa señal y los hilos de Android no la bloquean, asi que mataba a cage;
+- `wlroots-sin-unpack.diff`: el Mali-400 no tiene `GL_EXT_unpack_subimage`; las texturas se suben con copia compacta (antes salian torcidas y con errores de `glPixelStorei`);
+- wlroots y cage con XWayland (`xwayland`, `xcb-util-wm`, `xcb-util-renderutil`, `xcb-util-image`, `xcb-util-errors` en la tableta);
+- sin `-r` en cage: queda vertical.
+
+Pendiente: sesion de arranque opcional (diseno de Codex: `arranque-gpu.sh` con marca `/data/linux/modo-gpu`, vuelve al modo normal si cage cae antes de 10 s), medir rendimiento frente a Xorg+fbdev, Firefox y botones fisicos.

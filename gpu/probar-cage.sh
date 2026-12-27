@@ -22,15 +22,20 @@ grep -q " $R/system " /proc/mounts || mount -o bind /system $R/system
 # propiedades de Android (hwservicemanager.ready, etc.): sin esto libhidltransport espera para siempre
 mkdir -p $R/dev/__properties__
 grep -q " $R/dev/__properties__ " /proc/mounts || mount -o bind /dev/__properties__ $R/dev/__properties__
+mkdir -p $R/dev/input
+for e in /dev/input/event*; do nodo $e $R$e; done
 mkdir -p $R/dev/socket
 grep -q " $R/dev/socket " /proc/mounts || mount -o bind /dev/socket $R/dev/socket
 sh /data/linux/entrar.sh '
 mkdir -p /tmp/xdg && chmod 700 /tmp/xdg
 . /opt/hybris/env.sh
 export LD_LIBRARY_PATH=/opt/wlr/lib:/opt/hybris/lib XDG_RUNTIME_DIR=/tmp/xdg
-export EGL_PLATFORM=hwcomposer WLR_BACKENDS=hwcomposer LIBSEAT_BACKEND=noop WLR_NO_HARDWARE_CURSORS=1 WLR_NO_PARTIAL_UPDATE=1
+# libinput descubre los dispositivos por la base de datos de udev
+mkdir -p /run/udev; pidof udevd >/dev/null || udevd --daemon
+udevadm trigger --action=add --subsystem-match=input; udevadm settle -t 5
+export EGL_PLATFORM=hwcomposer WLR_BACKENDS=hwcomposer,libinput LIBSEAT_BACKEND=noop WLR_NO_HARDWARE_CURSORS=1 WLR_NO_PARTIAL_UPDATE=1
 ( sleep 15; ls -la /tmp/xdg > /root/xdg.txt 2>&1; env -i PATH=/usr/bin:/bin XDG_RUNTIME_DIR=/tmp/xdg WAYLAND_DISPLAY=wayland-0 grim /root/captura.png > /root/grim.log 2>&1 ) &
-timeout -s KILL 40 /opt/wlr/bin/cage -r -- foot > /root/cage.log 2>&1
+timeout -s KILL 40 /opt/wlr/bin/cage -- foot > /root/cage.log 2>&1
 echo "cage rc=$?" >> /root/cage.log'
 kill $(ps -A | grep composer@2.1 | awk "{print \$2}") 2>/dev/null
 echo "fin de la prueba; log en $R/root/cage.log"

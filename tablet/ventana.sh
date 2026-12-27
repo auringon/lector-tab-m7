@@ -6,7 +6,7 @@ case "$1" in
   navegador)
     N=$(cat /root/.navegador 2>/dev/null)
     case "${N:-firefox}" in
-      firefox) MOZ_USE_XINPUT2=1 MOZ_CRASHREPORTER_DISABLE=1 LANG=es_ES.UTF-8 firefox-esr --profile /root/.mozilla/lector > /root/navegador.txt 2>&1 & C=firefox;;
+      firefox) ALSA_CONFIG_PATH=/root/firefox-asound.conf MOZ_USE_XINPUT2=1 MOZ_CRASHREPORTER_DISABLE=1 LANG=es_ES.UTF-8 firefox-esr --profile /root/.mozilla/lector > /root/navegador.txt 2>&1 & C=firefox;;
       *) netsurf & C=netsurf;;
     esac;;
   archivos) pcmanfm /root/libros & C=pcmanfm;;

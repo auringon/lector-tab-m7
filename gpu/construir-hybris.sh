@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prueba de viabilidad: compilar libhybris (con parche de musl) dentro de un chroot Alpine armv7, en la PC.
+# Arma en la PC un chroot Alpine armv7 (qemu) con las herramientas para compilar libhybris. Luego: bajar-fuentes.sh e iterar.sh.
 # No toca la tableta. Hace falta root: sudo sh gpu/construir-hybris.sh
 # Variables: W (carpeta de trabajo, por defecto /var/lib/hybris-alpine; el log va a $W.log), ALPINE (rama, por defecto v3.25)
 # Salida: todo va a $W.log. Cada etapa escribe "== ETAPA ..." y al final "RESULTADO: ...".
@@ -46,44 +46,15 @@ cp "$Q" "$W/usr/bin/qemu-arm-static" && cp "$Q" "$W/usr/bin/qemu-arm"
 cp /etc/resolv.conf "$W/etc/resolv.conf" || fin "no copie resolv.conf"
 printf '%s\n%s\n' "$MIRROR/$ALPINE/main" "$MIRROR/$ALPINE/community" > "$W/etc/apk/repositories"
 
-montar() { mount -t proc proc "$W/proc" && mount --rbind /sys "$W/sys" && mount --make-rslave "$W/sys" && mount --rbind /dev "$W/dev" && mount --make-rslave "$W/dev"; }
-desmontar() { for d in dev sys proc; do umount -R "$W/$d" 2>/dev/null || umount -l "$W/$d" 2>/dev/null; done; rm -rf "$T"; }
+montar() { mount -t proc proc "$W/proc" && mount -t tmpfs -o mode=755 tmpfs "$W/dev" && for n in null zero urandom random tty; do cp -a /dev/$n "$W/dev/$n"; done; }
+desmontar() { for d in dev proc; do umount -R "$W/$d" 2>/dev/null || umount -l "$W/$d" 2>/dev/null; done; rm -rf "$T"; }
 trap desmontar EXIT
-montar || fin "no pude montar proc/sys/dev (etapa 2)"
+montar || fin "no pude montar proc/dev (etapa 2)"
 en() { chroot "$W" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root sh -c "$1"; }
 en 'uname -m; apk --version' || fin "el chroot armv7 no arranca (etapa 2)"
 
 say "3. dependencias de compilacion"
 en 'apk update && apk add --no-cache build-base git curl autoconf automake libtool pkgconf cmake meson ninja linux-headers wayland-dev wayland-protocols mesa-dev libx11-dev libunwind-dev libffi-dev openssl-dev gtest-dev patch' || fin "fallo apk add (etapa 3)"
 
-say "4. fuentes: libhybris, parche de musl, parches de brtwrs y cabeceras de Android"
-mkdir -p "$W/root/src"
-en 'cd /root/src && { [ -d libhybris ] || git clone --depth 1 https://github.com/libhybris/libhybris; }' || fin "no pude clonar libhybris (etapa 4)"
-en 'cd /root/src && { [ -d m7 ] || git clone --depth 1 https://github.com/brtwrs/lenovo-m7-linux m7; }' || echo "AVISO: no pude clonar brtwrs/lenovo-m7-linux"
-en 'ls /root/src/m7/patches 2>/dev/null; cat /root/src/m7/patches/README.md 2>/dev/null | head -60'
-P=$W/root/src/musl.patch
-curl -fsSL -m 60 "https://gitlab.postmarketos.org/postmarketOS/pmaports/-/raw/05358f9a5f34b0f5b4055657e760719bd34df4dd/hybris/libhybris/0001-Make-libhybris-compile-with-musl.patch" -o "$P" || echo "AVISO: no pude bajar el parche de musl de postmarketOS"
-en 'cd /root/src && { [ -d android-headers ] || git clone --depth 1 -b halium-9.0 https://github.com/Halium/android-headers.git; }' || fin "no pude clonar android-headers (etapa 4)"
-en 'cd /root/src/libhybris && git log -1 --oneline'
-
-say "5. parches (base 7079712): musl de postmarketOS y libhybris.diff de brtwrs"
-if [ -s "$P" ]; then
-  en 'cd /root/src/libhybris && git checkout -q . && git clean -fdq && patch -p1 -N --no-backup-if-mismatch < /root/src/musl.patch'
-  echo "RECHAZOS_MUSL: $(cd "$W/root/src/libhybris" && find . -name '*.rej' | tr '\n' ' ')"
-  for r in $(cd "$W/root/src/libhybris" && find . -name '*.rej'); do echo "--- $r"; cat "$W/root/src/libhybris/$r"; done
-fi
-en 'cd /root/src/libhybris && git apply --check /root/src/m7/patches/libhybris.diff && git apply /root/src/m7/patches/libhybris.diff' && echo PARCHE_BRTWRS_OK || echo PARCHE_BRTWRS_NO_APLICA
-
-say "6. configurar y compilar libhybris"
-en 'cd /root/src/libhybris/hybris && ./autogen.sh --prefix=/opt/hybris --enable-arch=arm --enable-mali-quirks --enable-wayland --disable-tests --with-android-headers=/root/src/android-headers --with-default-egl-platform=x11 --with-default-hybris-ld-library-path=/vendor/lib/egl:/vendor/lib/hw:/vendor/lib:/system/lib > /root/configure.log 2>&1; echo $? > /root/configure.rc; ls Makefile >/dev/null 2>&1 && echo 0 > /root/makefile.rc || echo 1 > /root/makefile.rc'
-tail -15 "$W/root/configure.log"
-[ "$(cat "$W/root/makefile.rc")" = 0 ] && echo CONFIGURE_OK || { echo CONFIGURE_FALLO; fin "configure no genero Makefile" 1; }
-en 'cd /root/src/libhybris/hybris && make -j4 > /root/make.log 2>&1; echo $? > /root/make.rc'
-grep -E 'error|Error' "$W/root/make.log" | head -30; tail -15 "$W/root/make.log"
-[ "$(cat "$W/root/make.rc")" = 0 ] && echo MAKE_OK || { echo MAKE_FALLO; fin "make fallo" 1; }
-en 'cd /root/src/libhybris/hybris && make install DESTDIR=/root/out > /root/install.log 2>&1; tail -3 /root/install.log'
-
-say "7. paquete para la tableta"
-mkdir -p "$W/salida"
-tar -C "$W/root/out" -czf "$W/salida/hybris-musl-armv7.tar.gz" . && ls -la "$W/salida" && echo EMPAQUETADO_OK
-fin "terminado; mirar PARCHE_*, CONFIGURE_*, MAKE_*, EMPAQUETADO_OK. Paquete: $W/salida/hybris-musl-armv7.tar.gz" 0
+say "fin de la preparacion"
+fin "chroot listo en $W. Siguiente: sh gpu/bajar-fuentes.sh ~/hybris-musl && pkexec sh gpu/iterar.sh ~/hybris-musl/src configure" 0

@@ -7,12 +7,20 @@ Falta todavía un compositor (wlroots/cage sobre hwcomposer) para ver algo en pa
 ## Piezas
 | Archivo | Para qué |
 |---|---|
-| `construir-hybris.sh` | Arma en la PC (como root) un chroot Alpine armv7 con qemu y baja libhybris `7079712`, parche de musl de postmarketOS, parches de brtwrs y cabeceras `halium-9.0` |
-| `iterar.sh` | Compila libhybris (fuentes en una carpeta tuya) en ese chroot: `pkexec sh gpu/iterar.sh RUTA [configure]` |
+| `construir-hybris.sh` | Arma en la PC (como root) un chroot Alpine armv7 con qemu y las herramientas de compilación |
+| `bajar-fuentes.sh` | Sin root: baja libhybris, cabeceras `halium-9.0` y los scripts de brtwrs fijados por SHA y aplica `libhybris-musl.diff` |
+| `iterar.sh` | Compila libhybris en ese chroot: `pkexec sh gpu/iterar.sh RUTA/src [configure]`. Root solo monta y corre `apk`; compila con tu uid, con un `/dev` mínimo |
 | `libhybris-musl.diff` | Todo lo que cambió sobre `7079712` (postmarketOS + brtwrs + arreglos propios: hooks de `*64`, `fpos_t`, `pthread_cond_clockwait`, `basename`, etc.) |
 | `desplegar-hybris.sh` | Copia el paquete a la tableta, monta `/vendor` y `/system` dentro de Alpine y deja `/opt/hybris/env.sh` |
 | `ion.c`, `hm.c` | Reemplazos mínimos de `libion.so` y `libhidlmemory.so` (la limpieza de `/system` las borró); compilar con el NDK |
 | `prueba-egl-hybris.c` | Prueba EGL/GLES2 fuera de pantalla (compilar en la tableta con `-DUSE_OZONE -lEGL -lGLESv2`) |
+
+## Pasos en la PC
+```sh
+pkexec sh gpu/construir-hybris.sh                 # una vez: chroot Alpine armv7
+sh gpu/bajar-fuentes.sh ~/hybris-musl             # fuentes fijadas por SHA + parche
+pkexec sh gpu/iterar.sh ~/hybris-musl/src configure
+```
 
 ## Necesario en la tableta
 - bionic parcheado de Halium 9 (`libc.so`, `libm.so`, `libdl.so`) en `/opt/hybris/android/lib`: `scripts/fetch-halium.sh` de [brtwrs/lenovo-m7-linux](https://github.com/brtwrs/lenovo-m7-linux).

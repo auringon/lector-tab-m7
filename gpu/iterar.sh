@@ -37,8 +37,18 @@ enu 'cd /mnt/src/hybris && make -k -j4 2>&1' > "$MLOG"
 grep -E ' error|Error [0-9]|undefined reference|fatal error' "$MLOG" | grep -v '^make' | sort -u | head -60
 grep -c ' error' "$MLOG" | sed 's/^/ERRORES: /'
 if enu 'cd /mnt/src/hybris && make -j4 >/dev/null 2>&1'; then
-  rm -rf "$W/tmp/out"; enu 'cd /mnt/src/hybris && make install DESTDIR=/tmp/out >/dev/null 2>&1'
-  mkdir -p "$W/salida"; tar -C "$W/tmp/out" -czf "$W/salida/hybris-musl-armv7.tar.gz" . && echo "RESULTADO: COMPILA. paquete en $W/salida/hybris-musl-armv7.tar.gz"
+  # carpeta de salida nueva, dentro de un directorio de root; el usuario solo es dueno de la carpeta fresca
+  mkdir -p "$W/stage" && chmod 755 "$W/stage" && chown 0:0 "$W/stage"
+  OUT=$(mktemp -d "$W/stage/out.XXXXXX") && chown "$OWN" "$OUT" || { echo "RESULTADO: no pude crear la carpeta de salida"; exit 1; }
+  OUTC=/stage/$(basename "$OUT")
+  if enu "cd /mnt/src/hybris && make install DESTDIR=$OUTC >/dev/null 2>&1"; then
+    mkdir -p "$W/salida"
+    # tar corre con el uid del usuario dentro del chroot: los enlaces no se resuelven en el equipo con privilegios de root
+    if enu "tar -C $OUTC -czf - ." > "$W/salida/hybris-musl-armv7.tar.gz.tmp" && mv "$W/salida/hybris-musl-armv7.tar.gz.tmp" "$W/salida/hybris-musl-armv7.tar.gz"; then
+      chmod 644 "$W/salida/hybris-musl-armv7.tar.gz"; echo "RESULTADO: COMPILA. paquete en $W/salida/hybris-musl-armv7.tar.gz"
+    else echo "RESULTADO: compila pero fallo el empaquetado"; fi
+  else echo "RESULTADO: compila pero make install fallo"; fi
+  rm -rf "$OUT"
 else
   echo "RESULTADO: aun no compila"
 fi

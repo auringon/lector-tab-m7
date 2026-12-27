@@ -13,5 +13,6 @@ done
 if [ -n "$AUDIO" ]; then F='ba/b'; else F="bv*[height<=$H][vcodec^=avc1]+ba/b[height<=$H]/worst"; fi
 case "$1" in http*) U=$1;; *) U="ytdl://ytsearch1:$*";; esac
 sh /root/sonido.sh on
-mpv $V --hwdec=no --framedrop=vo --cache=yes --demuxer-max-bytes=20MiB --ytdl-format="$F" --audio-device=alsa/hw:0,0 --audio-format=s16 "$U"
+nice -n -5 mpv $V --hwdec=no --framedrop=vo --cache=yes --demuxer-max-bytes=20MiB --ytdl-format="$F" --audio-device=alsa/hw:0,0 --audio-format=s16 \
+  --audio-samplerate=48000 --audio-channels=stereo --audio-buffer=0.5 --alsa-buffer-time=170000 --alsa-periods=4 "$U"
 sh /root/sonido.sh off

@@ -47,8 +47,11 @@ user_pref("extensions.enabledScopes", 15);
 user_pref("browser.warnOnQuit", false);
 user_pref("browser.tabs.warnOnClose", false);
 user_pref("ui.key.menuAccessKeyFocuses", false);
-user_pref("media.rdd-process.enabled", false);
+user_pref("media.rdd-process.enabled", true);
 user_pref("media.utility-process.enabled", false);
 user_pref("network.process.enabled", false);
 user_pref("browser.newtab.preload", false);
 user_pref("intl.accept_languages", "es-AR, es, en");
+// YouTube: el decodificador (FFmpeg) corre en el proceso RDD; se prefiere H.264 (VP9/AV1 son mucho mas pesados para este CPU)
+user_pref("media.mediasource.vp9.enabled", false);
+user_pref("media.av1.enabled", false);

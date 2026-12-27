@@ -1,6 +1,17 @@
 #!/bin/sh
-# yt: ver YouTube con mpv + yt-dlp (360p H.264, liviano para esta CPU). Uso: yt URL | yt palabras a buscar | yt -a URL (solo audio)
+# yt: YouTube con el minimo de recursos (mpv + yt-dlp, H.264). Por defecto 240p.
+# Uso: yt URL | yt palabras a buscar | yt -a URL (solo audio, lo mas barato) | yt -l (144p) | yt -m (360p)
 export DISPLAY=${DISPLAY:-:0}
-if [ "$1" = "-a" ]; then shift; F='ba/b'; V='--no-video'; else F='bv*[height<=360][vcodec^=avc1]+ba/b[height<=360]/b'; V='--vo=x11'; fi
+H=240; V='--vo=x11'
+while [ "${1#-}" != "$1" ]; do
+  case "$1" in
+    -a) V='--no-video'; AUDIO=1;;
+    -l) H=144;;
+    -m) H=360;;
+  esac; shift
+done
+if [ -n "$AUDIO" ]; then F='ba/b'; else F="bv*[height<=$H][vcodec^=avc1]+ba/b[height<=$H]/worst"; fi
 case "$1" in http*) U=$1;; *) U="ytdl://ytsearch1:$*";; esac
-exec mpv $V --hwdec=no --framedrop=vo --cache=yes --ytdl-format="$F" --audio-device=alsa/hw:0,0 --audio-format=s16 "$U"
+sh /root/sonido.sh on
+mpv $V --hwdec=no --framedrop=vo --cache=yes --demuxer-max-bytes=20MiB --ytdl-format="$F" --audio-device=alsa/hw:0,0 --audio-format=s16 "$U"
+sh /root/sonido.sh off

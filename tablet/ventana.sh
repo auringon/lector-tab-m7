@@ -11,7 +11,7 @@ case "$1" in
     esac;;
   archivos) pcmanfm /root/libros & C=pcmanfm;;
   terminal) ( sleep 2; sh /root/teclado.sh ) &
-    xterm -fa 'DejaVu Sans Mono' -fs 10 -e bash -l & C=xterm;;
+    xterm -fa 'DejaVu Sans Mono' -fs 10 -e su -l emax -s /bin/bash & C=xterm;;
   *) exit 1;;
 esac
 P=$!

@@ -7,6 +7,8 @@ nodo() { # origen destino
   set -- "$1" "$2" $(stat -c '%t %T' "$1")
   mknod -m 666 "$2" c $((0x$3)) $((0x$4))
 }
+# /data se monta nosuid: el rootfs se monta sobre si mismo con suid para que doas/su funcionen
+montado $R || { mount --bind $R $R && mount -o remount,bind,suid $R; }
 montado $R/proc || mount -t proc proc $R/proc
 montado $R/sys || mount -t sysfs sysfs $R/sys
 montado $R/tmp || mount -t tmpfs tmpfs $R/tmp

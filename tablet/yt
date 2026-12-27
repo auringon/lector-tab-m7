@@ -1,0 +1,6 @@
+#!/bin/sh
+# yt: ver YouTube con mpv + yt-dlp (360p H.264, liviano para esta CPU). Uso: yt URL | yt palabras a buscar | yt -a URL (solo audio)
+export DISPLAY=${DISPLAY:-:0}
+if [ "$1" = "-a" ]; then shift; F='ba/b'; V='--no-video'; else F='bv*[height<=360][vcodec^=avc1]+ba/b[height<=360]/b'; V='--vo=x11'; fi
+case "$1" in http*) U=$1;; *) U="ytdl://ytsearch1:$*";; esac
+exec mpv $V --hwdec=no --framedrop=vo --cache=yes --ytdl-format="$F" --audio-device=alsa/hw:0,0 --audio-format=s16 "$U"

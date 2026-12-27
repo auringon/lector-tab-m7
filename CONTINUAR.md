@@ -1,0 +1,42 @@
+# Seguir desde otra PC
+
+Estado al 27-12-2026. La tableta ya tiene todo instalado; no hace falta reinstalar nada.
+
+## Preparar la PC
+
+1. Instalar Git (con Git Bash), Python con Pillow (`pip install pillow`) y `adb` (Android platform-tools).
+2. `git clone https://github.com/auringon/lector-tab-m7`
+3. Conectar la tableta por USB y correr `adb wait-for-device; adb root; adb devices`.
+
+Si `adb` no está en el PATH: `export ADB=/ruta/a/adb`. En Git Bash, para usar `adb` a mano: `export MSYS_NO_PATHCONV=1`.
+
+## Trabajar
+
+Este repo pasa a ser la fuente. **No usar `traer.sh`**: copia desde una carpeta que sólo existe en la PC original y pisaría cambios nuevos.
+
+| Para | Orden |
+|---|---|
+| Subir cambios a la tableta y relanzar el lector | `sh pc/desplegar.sh` |
+| Capturar la pantalla en `capturas/` | `sh pc/cap.sh nombre` |
+| Ejecutar una orden dentro de Alpine | `adb shell "sh /data/linux/entrar.sh 'orden'"` |
+| Simular un toque (pantalla de 600x1024) | `adb shell "sh /data/linux/n/toque.sh X Y"` |
+| Revisar antes de publicar | `sh revisar.sh` |
+
+- El tono crema se aplica en el chip de pantalla: no sale en las capturas.
+- `/tmp` de Alpine está en RAM: no guardar ahí archivos grandes.
+- `revisar.sh` busca además los textos de `.privado-redes.txt` (uno por línea, no se sube). Crearlo en cada PC con los nombres de las redes WiFi propias.
+
+## Pendiente
+
+- [ ] Escuchar el sonido por el altavoz y con auriculares.
+- [ ] Suspensión real sin cable y vuelta con el botón de encendido.
+- [ ] Botones físicos de volumen (simulados funcionan).
+- [ ] Conectar a otra red con clave y "Olvidar" una red.
+- [ ] Paquetes: "Actualizar lista" y "Actualizar todo".
+- [ ] Apagar desde la interfaz.
+- [ ] Rehacer el respaldo completo de `/data/linux` (el último es anterior a Música y Paquetes). Mandarlo directo a la PC, no a `/tmp`. Contiene la clave WiFi: no subirlo.
+- [ ] `armar.sh` y la instalación desde cero.
+
+## Lo que no está en el repo
+
+Los respaldos de las particiones originales de la tableta quedaron sólo en la PC original. Hacen falta para volver a Android o recuperarla si no arranca. Tienen identificadores únicos del equipo: copiarlos por USB, nunca publicarlos.

@@ -60,3 +60,16 @@ Arreglos que hicieron falta ademas de los anteriores:
 - sin `-r` en cage: queda vertical.
 
 Pendiente: sesion de arranque opcional (diseno de Codex: `arranque-gpu.sh` con marca `/data/linux/modo-gpu`, vuelve al modo normal si cage cae antes de 10 s), medir rendimiento frente a Xorg+fbdev, Firefox y botones fisicos.
+
+## Modo GPU de arranque (opcional)
+
+Se activa con `touch /data/linux/modo-gpu` (como root, por adb) y se reinicia; se desactiva con `rm /data/linux/modo-gpu`.
+`tablet/lector.sh` lo detecta y llama a `tablet/gpu/arranque-gpu.sh`, que mantiene `logd`/`servicemanager`/`hwservicemanager`,
+lanza el composer HWC2 de Android, monta lo necesario en el chroot y corre `sesion-gpu.sh` (cage + XWayland + `cliente-gpu.sh` = IceWM + KOReader).
+Si la sesion dura menos de 15 s o no deja resultado, borra la marca y arranca la sesion normal (Xorg). Verificado: KOReader, Firefox (Wikipedia) y xterm
+se ven y se redibujan; el tactil funciona por libinput.
+
+Requisitos que NO estan en el repo (se arman con los scripts de `gpu/` y una imagen Halium 9 propia): `/opt/hybris` y `/opt/wlr` dentro de Alpine y `/data/linux/hal-libs` en la tableta.
+
+Limitaciones conocidas: no corre `botones` (botones fisicos y apagado de pantalla por inactividad); en reposo cage + composer gastan ~22 % de un nucleo (Xorg ~4 %) porque el bucle de frames
+no se detiene del todo (`cage-reposo.diff` lo reduce pero no lo elimina); el modo normal sigue siendo el recomendado para leer con bateria.

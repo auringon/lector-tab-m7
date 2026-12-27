@@ -20,6 +20,7 @@ printf '%s  %s\n%s  %s\n' \
   62fee28faad9e084692665314b1d618828ab85af601dc3d7e6bdd404de0cfd41 "$D/m7/patches/cage.diff" | sha256sum -c -
 git -C "$D/wlr/wlroots" apply "$D/m7/patches/wlroots.diff"
 git -C "$D/wlr/cage" apply "$D/m7/patches/cage.diff"
+git -C "$D/wlr/cage" apply "$AQUI/cage-reposo.diff" || { echo "no pude aplicar cage-reposo.diff"; exit 1; }
 git -C "$D/wlr/wlroots" apply "$AQUI/wlroots-sin-unpack.diff" || { echo "no pude aplicar wlroots-sin-unpack.diff"; exit 1; }
 # Mali-400 via libhybris: eglSetDamageRegionKHR siempre falla -> permitir desactivar partial_update
 sed -i 's|if (check_egl_ext(display_exts_str, "EGL_KHR_partial_update")) {|if (!getenv("WLR_NO_PARTIAL_UPDATE") \&\& check_egl_ext(display_exts_str, "EGL_KHR_partial_update")) {|' "$D/wlr/wlroots/render/egl.c"

@@ -1,0 +1,11 @@
+#!/bin/sh
+# pk: instalador de paquetes facil. Uso: pk buscar X | pk instalar X | pk quitar X | pk actualizar | pk lista | pk info X
+case "$1" in
+ buscar|b) shift; apk search -v -d "$@" 2>/dev/null | head -40 || apk search "$@";;
+ instalar|i) shift; apk add --no-cache "$@";;
+ quitar|q) shift; apk del "$@";;
+ actualizar|a) apk update && apk upgrade;;
+ lista|l) apk info -v | sort | less;;
+ info) shift; apk info -a "$@" | less;;
+ *) echo "pk buscar X | instalar X | quitar X | actualizar | lista | info X";;
+esac

@@ -10,6 +10,8 @@ case "$1" in
       *) netsurf & C=netsurf;;
     esac;;
   archivos) pcmanfm /root/libros & C=pcmanfm;;
+  terminal) ( sleep 2; sh /root/teclado.sh ) &
+    xterm -fa 'DejaVu Sans Mono' -fs 10 -e bash -l & C=xterm;;
   *) exit 1;;
 esac
 P=$!

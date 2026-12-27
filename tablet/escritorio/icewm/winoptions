@@ -34,3 +34,9 @@ firefox-esr.geometry: 600x935+0+0
 Navigator.dTitleBar: 0
 Navigator.dBorder: 0
 Navigator.geometry: 600x935+0+0
+xterm.dTitleBar: 0
+xterm.dBorder: 0
+xterm.geometry: 600x605+0+0
+XTerm.dTitleBar: 0
+XTerm.dBorder: 0
+XTerm.geometry: 600x605+0+0

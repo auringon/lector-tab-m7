@@ -20,15 +20,16 @@ accion(4, "Archivos", "nerd:E94A", "abrirArchivos")
 accion(5, "Apagar", "nerd:EB24", "showPowerMenu")
 accion(6, "Música", "nerd:EA86", "abrirMusica")
 accion(7, "Paquetes", "nerd:EAD6", "abrirPaquetes")
+accion(8, "Terminal", "nerd:F489", "abrirTerminal")
 for k, v in pairs{
     simpleui_onboarding_done = true, simpleui_updater_auto_check = false,
-    simpleui_qa_list = { "custom_qa_1", "custom_qa_2", "custom_qa_3", "custom_qa_4", "custom_qa_5", "custom_qa_6", "custom_qa_7" },
+    simpleui_qa_list = { "custom_qa_1", "custom_qa_2", "custom_qa_3", "custom_qa_4", "custom_qa_5", "custom_qa_6", "custom_qa_7", "custom_qa_8" },
     simpleui_bar_tabs = { "homescreen", "home", "history", "custom_qa_5" }, simpleui_bar_mode = "both",
     simpleui_qa_row_instances = { Q },
     [H .. "module_order"] = { "clock", "currently", Q, "recent" },
     [H .. "clock_enabled"] = true, [H .. "currently_enabled"] = true, [H .. "recent_enabled"] = true,
-    [H .. Q .. "_enabled"] = true, [H .. "qa_" .. Q .. "_items"] = { "custom_qa_1", "custom_qa_2", "custom_qa_3", "custom_qa_4", "custom_qa_6", "custom_qa_7" },
+    [H .. Q .. "_enabled"] = true, [H .. "qa_" .. Q .. "_items"] = { "custom_qa_1", "custom_qa_2", "custom_qa_3", "custom_qa_4", "custom_qa_6", "custom_qa_7", "custom_qa_8" },
     [H .. "qa_" .. Q .. "_labels"] = true,
 } do u:saveSetting(k, v) end
 u:flush()
-assert(io.open(C .. ".tablet-3", "w")):close()
+assert(io.open(C .. ".tablet-4", "w")):close()

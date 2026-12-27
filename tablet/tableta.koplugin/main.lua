@@ -125,6 +125,7 @@ function Tableta:abrirMusica() require("musica").abrir() end
 function Tableta:abrirPaquetes() require("paquetes").abrir() end
 function Tableta:abrirNavegador() fuera("navegador") end
 function Tableta:abrirArchivos() fuera("archivos") end
+function Tableta:abrirTerminal() fuera("terminal") end
 function Tableta:abrirBrillo() Device:showLightDialog() end
 
 local function showButtons(title, build)
@@ -167,6 +168,7 @@ function Tableta:showMenu()
         if not self.document then
             add("Internet", function() self:abrirNavegador() end)
             add("Archivos", function() self:abrirArchivos() end)
+            add("Terminal", function() self:abrirTerminal() end)
             add("Paquetes", function() self:abrirPaquetes() end)
         end
         add("Configuración", function() ui.menu:onShowMenu() end)

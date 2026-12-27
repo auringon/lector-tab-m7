@@ -17,7 +17,7 @@ i=0; while [ ! -S /tmp/.X11-unix/X0 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)
 [ -e /etc/wifi/apagado ] || sh /root/red.sh si > /root/red.txt 2>&1 &
 xrdb -merge /root/.Xresources
 ( while kill -0 $X 2>/dev/null; do icewm; sleep 1; done ) > /root/icewm.txt 2>&1 &
-[ -e /root/.config/koreader/.tablet-3 ] || ( cd /opt/koreader/lib/koreader && ./luajit /root/preajustes.lua ) > /root/preajustes.txt 2>&1
+[ -e /root/.config/koreader/.tablet-4 ] || ( cd /opt/koreader/lib/koreader && ./luajit /root/preajustes.lua ) > /root/preajustes.txt 2>&1
 fallas=0; res=falla
 while [ $fallas -lt 3 ]; do
   t0=$(date +%s)

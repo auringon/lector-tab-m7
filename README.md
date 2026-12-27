@@ -13,7 +13,13 @@ El kernel, `init` y los drivers (`/vendor`) son los de fábrica: el chip MT8321 
 | `tablet/escritorio/` | IceWM, PCManFM, Firefox, teclado y la barra común |
 | `tablet/arranque/` | Servicio de arranque y limpieza de `/system` |
 | `simpleui.koplugin/` | Fork de SimpleUI 3.2.0 |
+| `gpu/` | Prueba de EGL con la Mali-400 (sólo funciona con el driver de Android) |
 | `pc/` | Desplegar, capturar pantalla y ejecutar órdenes por adb (variable `ADB`) |
+
+## Terminal y paquetes
+
+- Botón **Terminal** en el inicio y en el menú (xterm + bash, con teclado en pantalla).
+- `pk buscar|instalar|quitar|actualizar|lista|info` instala paquetes de Alpine sin recordar `apk`.
 
 ## Botones
 

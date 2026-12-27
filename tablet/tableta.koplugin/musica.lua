@@ -20,6 +20,7 @@ local M3U = "/tmp/musica.m3u"
 local TOPE = 100
 local EST = "/root/.musica-estado"
 local BIB = "/root/libros"
+local POS = "/root/.config/koreader/musica-posiciones.tsv" -- lo escribe musica-mpv.lua
 local EXT = { mp3 = true, m4a = true, aac = true, ogg = true, oga = true, opus = true, flac = true, wav = true }
 local MODOS = { no = "No repetir", todo = "Repetir todo", uno = "Repetir uno" }
 
@@ -87,6 +88,23 @@ local function tiempo(s)
     return string.format("%d:%02d", math.floor(s / 60), s % 60)
 end
 
+-- Segundos guardados por ruta (solo si el archivo sigue igual: tamano y mtime).
+local function posiciones()
+    local lfs = require("libs/libkoreader-lfs")
+    local t = {}
+    local f = io.open(POS, "r")
+    if not f then return t end
+    for l in f:lines() do
+        local r, tam, mt, s = l:match("^([^\t]+)\t(%d+)\t(%d+)\t([%d.]+)")
+        if r then
+            local a = lfs.attributes(r)
+            if a and tostring(a.size) == tam and tostring(a.modification) == mt then t[r] = tonumber(s) end
+        end
+    end
+    f:close()
+    return t
+end
+
 local function escanear()
     local lista = {}
     local p = io.popen("find " .. BIB .. " -type f 2>/dev/null")
@@ -134,6 +152,7 @@ function Musica:init()
     self.orden = {}
     self.rep, self.shuf, self.pos, self.dur, self.pausa, self.vol = "todo", false, 0, 0, true, 50
     self.cargado = false
+    self.guard = posiciones()
     self.intentos = 0
     self.nulos = 0
     self:armar_orden()
@@ -163,7 +182,7 @@ function Musica:restaurar()
     f:close()
     for i, t in ipairs(self.lista) do
         if t.ruta == ruta then
-            self.cur, self.pos, self.pendiente = i, tonumber(pos) or 0, true
+            self.cur, self.pos, self.pendiente = i, self.guard[ruta] or tonumber(pos) or 0, true
         end
     end
     if MODOS[rep] then self.rep = rep end
@@ -214,7 +233,7 @@ function Musica:cargar(i, pos, intento)
         ipc('{"command":["set_property","volume",' .. self.vol .. ']}')
         ipc('{"command":["script-message","tocar","' .. (lugar - 1) .. '","' .. math.floor(pos or 0) .. '","' .. (self.shuf and 1 or 0) .. '"]}')
         self.cargado, self.pausa, self.pendiente, self.nulos = true, false, nil, 0
-        self.cur, self.pos, self.meta_de = i, pos or 0, nil
+        self.cur, self.pos, self.meta_de = i, (pos or 0) < 0 and (self.guard[self.lista[i].ruta] or 0) or pos or 0, nil
     elseif (intento or 0) < 12 then
         UIManager:scheduleIn(0.4, function() self:cargar(i, pos, (intento or 0) + 1) end)
     else
@@ -239,7 +258,7 @@ function Musica:alternar()
         ipc('{"command":["set_property","pause",' .. tostring(not pausado) .. ']}')
         self.pausa = not pausado
     else
-        self:reproducir(self.cur, self.pos)
+        self:reproducir(self.cur, -1) -- retoma donde quedo (mpv lo resuelve) o desde 0
     end
 end
 
@@ -248,7 +267,7 @@ function Musica:saltar(d)
     if n == 0 then return end
     local p = 1
     for k, v in ipairs(self.orden) do if v == self.cur then p = k break end end
-    self:reproducir(self.orden[(p - 1 + d) % n + 1], 0)
+    self:reproducir(self.orden[(p - 1 + d) % n + 1], -1)
 end
 
 function Musica:anterior()
@@ -285,6 +304,8 @@ function Musica:leer()
         return
     end
     self.nulos = 0
+    self.n_leer = (self.n_leer or 0) + 1
+    if self.n_leer % 5 == 0 then self.guard = posiciones() end
     self.pos = tonumber(tp) or self.pos
     self.dur = tonumber(prop("duration")) or self.dur
     self.pausa = prop("pause") == "true"
@@ -305,7 +326,7 @@ end
 function Musica:huella()
     local t = self.lista[self.cur or 0]
     return table.concat({ tostring(self.cur), tostring(self.pausa), tostring(self.rep), tostring(self.shuf),
-        tostring(self.vol), tostring(#self.lista), tostring(self.cargado),
+        tostring(self.vol), tostring(#self.lista), tostring(self.cargado), tostring(self.guard[t and t.ruta or ""]),
         tostring(math.floor((self.pos or 0) / 2)), t and t.ruta or "" }, "|")
 end
 
@@ -322,7 +343,7 @@ local function tarjeta_sonando(self, ancho)
     col[#col + 1] = VerticalSpan:new{ width = px(10) }
     col[#col + 1] = barra(interior, frac)
     col[#col + 1] = VerticalSpan:new{ width = px(4) }
-    col[#col + 1] = P.texto(tiempo(self.pos) .. ((self.dur or 0) > 0 and " / " .. tiempo(self.dur) or "") .. (self.pausa and "  · en pausa" or ""), 11, false, P.GRIS, interior)
+    col[#col + 1] = P.texto(tiempo(self.pos) .. ((self.dur or 0) > 0 and " / " .. tiempo(self.dur) or "") .. (self.pausa and "  · en pausa" or "") .. ((not self.cargado and t and self.guard[t.ruta]) and "  · Retomar desde " .. tiempo(self.guard[t.ruta]) or ""), 11, false, P.GRIS, interior)
     col[#col + 1] = VerticalSpan:new{ width = px(8) }
     local celda = math.floor(interior / 3)
     local fila = HorizontalGroup:new{ align = "center" }
@@ -330,6 +351,9 @@ local function tarjeta_sonando(self, ancho)
     fila[#fila + 1] = boton(self.pausa and 0xF04B or 0xF04C, 34, celda, function() self:alternar() end)
     fila[#fila + 1] = boton(0xF051, 26, celda, function() self:siguiente() end)
     col[#col + 1] = fila
+    if not self.cargado and t and self.guard[t.ruta] then
+        col[#col + 1] = texto_boton("Desde el inicio", interior, function() self:reproducir(self.cur, 0) end)
+    end
     local dos = HorizontalGroup:new{ align = "center" }
     dos[#dos + 1] = boton(0xF027, 22, celda, function() self:ajustar_volumen(-10) end)
     dos[#dos + 1] = texto_boton("Volumen " .. math.floor(self.vol or 0) .. " %", celda, function() end)
@@ -353,6 +377,12 @@ function Musica:llenar(col, ancho, alto)
             "Descargá música con Internet o copiala desde la PC a la carpeta Libros/Musica. Sirven mp3, m4a, ogg, opus, flac y wav.", nil, true)
         return
     end
+    local ult = self.lista[self.cur or 0]
+    if ult and not self.cargado and self.guard[ult.ruta] then
+        col[#col + 1] = P.tarjeta(ancho, P.icono(0xF04B, 18), "Continuar: " .. ult.nombre,
+            "Retomar desde " .. tiempo(self.guard[ult.ruta]), nil, true, function() self:reproducir(self.cur, -1) end)
+        col[#col + 1] = VerticalSpan:new{ width = px(8) }
+    end
     if self.cur then
         col[#col + 1] = tarjeta_sonando(self, ancho)
         col[#col + 1] = VerticalSpan:new{ width = px(8) }
@@ -362,8 +392,9 @@ function Musica:llenar(col, ancho, alto)
     self:listar(col, ancho, alto - usado, "Canciones (" .. #self.lista .. ")", self.lista, function(t, w)
         local marca = (self.lista[self.cur or 0] == t and self.cargado and not self.pausa) and P.tilde() or nil
         local sub = t.carpeta ~= "" and t.carpeta or "Libros"
+        if self.guard[t.ruta] then sub = sub .. " · Retomar desde " .. tiempo(self.guard[t.ruta]) end
         return P.tarjeta(w, P.icono(0xF001, 18), t.nombre, sub, marca, self.lista[self.cur or 0] == t,
-            function() self:reproducir(self:indice(t), 0) end)
+            function() self:reproducir(self:indice(t), -1) end)
     end)
 end
 

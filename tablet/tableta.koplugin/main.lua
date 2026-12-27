@@ -121,6 +121,17 @@ do
 end
 
 function Tableta:abrirWifi() abrirWifi() end
+-- Abre el ultimo libro leido; KOReader lo deja en la pagina donde quedo (sidecar en docsettings).
+function Tableta:continuarLeyendo()
+    local ok, ReadHistory = pcall(require, "readhistory")
+    local ultimo = ok and ReadHistory.hist and ReadHistory.hist[1]
+    local f = ultimo and ultimo.file or G_reader_settings:readSetting("lastfile")
+    if f and require("libs/libkoreader-lfs").attributes(f, "mode") == "file" then
+        require("apps/reader/readerui"):showReader(f)
+    else
+        UIManager:show(InfoMessage:new{ text = "Todavía no abriste ningún libro.", timeout = 3 })
+    end
+end
 function Tableta:abrirMusica() require("musica").abrir() end
 function Tableta:abrirPaquetes() require("paquetes").abrir() end
 function Tableta:abrirNavegador() fuera("navegador") end

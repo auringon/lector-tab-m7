@@ -18,8 +18,15 @@ chmod 644 "$LOG"
 setpriv --reuid="$OWN" --regid="$OWN" --clear-groups mkdir -p "$D/out/opt/wlr" || { echo "no pude crear $D/out"; exit 1; }
 mkdir -p "$W/mnt/work"
 # solo se monta UNA carpeta del usuario; el resto son enlaces dentro del chroot (root) que se resuelven con el uid del usuario
-rm -rf "$W/mnt/hdr" "$W/opt/wlr"
-ln -s /mnt/work/android-headers "$W/mnt/hdr"
+# nombres exclusivos de este script; nada de rm -rf: solo se borran enlaces, y se aborta si hay un directorio o un montaje
+for l in "$W/wlr-hdr" "$W/opt/wlr"; do
+  if [ -L "$l" ]; then rm -f "$l"
+  elif [ -e "$l" ]; then
+    mountpoint -q "$l" && { echo "RESULTADO: $l es un punto de montaje"; exit 1; }
+    rmdir "$l" || { echo "RESULTADO: $l existe y no es un enlace"; exit 1; }
+  fi
+done
+ln -s /mnt/work/android-headers "$W/wlr-hdr"
 ln -s /mnt/work/out/opt/wlr "$W/opt/wlr"
 install -o root -g root -m 755 "$AQUI/build-wlr.sh" "$W/build-wlr.sh"
 cleanup() { for d in "$W/mnt/work" "$W/dev" "$W/proc"; do umount -R "$d" 2>/dev/null || umount -l "$d" 2>/dev/null; done; }

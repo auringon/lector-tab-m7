@@ -16,13 +16,17 @@ exec > "$LOG" 2>&1
 chmod 644 "$LOG"
 # root no escribe ni hace chown dentro de carpetas del usuario: la carpeta de salida la crea el usuario
 setpriv --reuid="$OWN" --regid="$OWN" --clear-groups mkdir -p "$D/out/opt/wlr" || { echo "no pude crear $D/out"; exit 1; }
-mkdir -p "$W/mnt/work" "$W/mnt/hdr" "$W/opt/wlr"
+mkdir -p "$W/mnt/work"
+# solo se monta UNA carpeta del usuario; el resto son enlaces dentro del chroot (root) que se resuelven con el uid del usuario
+rm -rf "$W/mnt/hdr" "$W/opt/wlr"
+ln -s /mnt/work/android-headers "$W/mnt/hdr"
+ln -s /mnt/work/out/opt/wlr "$W/opt/wlr"
 install -o root -g root -m 755 "$AQUI/build-wlr.sh" "$W/build-wlr.sh"
-cleanup() { for d in "$W/opt/wlr" "$W/mnt/hdr" "$W/mnt/work" "$W/dev" "$W/proc"; do umount -R "$d" 2>/dev/null || umount -l "$d" 2>/dev/null; done; }
+cleanup() { for d in "$W/mnt/work" "$W/dev" "$W/proc"; do umount -R "$d" 2>/dev/null || umount -l "$d" 2>/dev/null; done; }
 trap cleanup EXIT
 mount -t proc proc "$W/proc" && mount -t tmpfs -o mode=755 tmpfs "$W/dev" \
   && for n in null zero urandom random tty; do cp -a /dev/$n "$W/dev/$n"; done \
-  && mount --bind "$D" "$W/mnt/work" && mount --bind "$D/out/opt/wlr" "$W/opt/wlr" && mount --bind "$D/android-headers" "$W/mnt/hdr" \
+  && mount -o bind,nosuid,nodev "$D" "$W/mnt/work" \
   || { echo "RESULTADO: no pude montar"; exit 1; }
 en() { chroot "$W" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root sh -c "$1"; }
 enu() { chroot --userspec="$OWN:$OWN" "$W" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp sh -c "$1"; }

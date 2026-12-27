@@ -134,7 +134,7 @@ int main(int argc,char**argv){
 
   /* Loaded -> Idle, asignando buffers */
   int ev0=0; CHK(h->SendCommand(h,CMD_STATE,ST_IDLE,0));
-  BH *ib[MAXB],*ob[MAXB]; U32 nib=pi.nBufferCountActual,nob=po.nBufferCountActual;
+  BH *ib[MAXB],*ob[MAXB]; U32 nib=pi.nBufferCountActual,nob=po.nBufferCountActual; if(nib>MAXB||nob>MAXB){fprintf(stderr,"demasiados buffers (%u/%u > %d)\n",nib,nob,MAXB);return 1;}
   for(U32 i=0;i<nib;i++){ r=h->AllocateBuffer(h,&ib[i],0,NULL,pi.nBufferSize); if(r){fprintf(stderr,"AllocateBuffer in %u -> 0x%x\n",i,r);goto fin;} }
   for(U32 i=0;i<nob;i++){ r=h->AllocateBuffer(h,&ob[i],1,NULL,po.nBufferSize); if(r){fprintf(stderr,"AllocateBuffer out %u -> 0x%x\n",i,r);goto fin;} }
   fprintf(stderr,"buffers: %u in x %u, %u out x %u\n",nib,pi.nBufferSize,nob,po.nBufferSize);
@@ -165,7 +165,7 @@ int main(int argc,char**argv){
           while(now()-tw<1.0){ pthread_mutex_lock(&mu); int nd=ndoneout; pthread_mutex_unlock(&mu); if(nd>=(int)nob)break; usleep(5000);} usleep(100000); }
         pthread_mutex_lock(&mu); ndoneout=0; pthread_mutex_unlock(&mu);
         for(U32 i=0;i<nob;i++){ fprintf(stderr,"free %u\n",i); h->FreeBuffer(h,1,ob[i]);}
-        wait_cmd(base+1,3); fprintf(stderr,"[t=%.2f] PDIS completo\n",now()-t0); nob=po.nBufferCountActual; CHK(h->SendCommand(h,CMD_PEN,1,0)); fprintf(stderr,"[t=%.2f] PEN enviado\n",now()-t0);
+        wait_cmd(base+1,3); fprintf(stderr,"[t=%.2f] PDIS completo\n",now()-t0); nob=po.nBufferCountActual; if(nob>MAXB){fprintf(stderr,"nob>MAXB\n");return 1;} CHK(h->SendCommand(h,CMD_PEN,1,0)); fprintf(stderr,"[t=%.2f] PEN enviado\n",now()-t0);
         for(U32 i=0;i<nob;i++) CHK(h->AllocateBuffer(h,&ob[i],1,NULL,po.nBufferSize));
         fprintf(stderr,"[t=%.2f] buffers asignados\n",now()-t0); wait_cmd(base+2,3); fprintf(stderr,"[t=%.2f] PEN completo\n",now()-t0); for(U32 i=0;i<nob;i++) CHK(h->FillThisBuffer(h,ob[i])); fprintf(stderr,"[t=%.2f] fills\n",now()-t0);
         ev0=cmdok; out=NULL; } }

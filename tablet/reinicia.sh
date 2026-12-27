@@ -1,7 +1,9 @@
 # instala lo que hay en /data/linux/n y reinicia la sesion sin reiniciar la tablet
 cd /data/linux; H=alpine/root; N=n
-for p in $(ps -A -o PID,ARGS | grep -E 'lector-arranque|lector\.sh|sesion\.sh' | grep -v grep | awk '{print $1}'); do kill -9 $p; done
+for p in $(ps -A -o PID,ARGS | grep -E 'lector-arranque|lector\.sh|sesion\.sh|sesion-gpu|arranque-gpu' | grep -v grep | awk '{print $1}'); do kill -9 $p; done
+for q in cage Xwayland android.hardware.graphics.composer@2.1-service udevd; do p=$(pidof $q) && kill -9 $p; done
 cp $N/entrar.sh $N/lector.sh .
+mkdir -p gpu; cp $N/gpu/arranque-gpu.sh gpu/; cp $N/gpu/sesion-gpu.sh $N/gpu/cliente-gpu.sh alpine/root/; chmod 755 alpine/root/sesion-gpu.sh alpine/root/cliente-gpu.sh
 cp $N/papel.c $N/ventana.sh $N/abrir.sh $N/preajustes.lua $N/botones.c $N/novt.c $N/xorg.conf $N/sesion.sh $N/parche.lua $N/abrir-lector.sh $N/red.sh $N/red-evento.sh $N/musica.sh $N/sonido.sh $N/musica-mpv.lua $N/paquetes.sh $N/escritorio/teclado.sh $N/pk $N/yt $N/escritorio/tablet.py $N/escritorio/abriendo.raw $H/
 chmod 755 $H/*.sh # desde Windows llegan sin permiso y el WiFi se quedaba sin direccion
 mkdir -p alpine/usr/bin; cp $N/pk $N/yt alpine/usr/bin/; chmod 755 alpine/usr/bin/pk alpine/usr/bin/yt

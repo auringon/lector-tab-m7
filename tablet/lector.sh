@@ -21,7 +21,12 @@ for l in $(cat /sys/power/wake_lock); do echo $l > /sys/power/wake_unlock; done
 # al arrancar sin Android nadie enciende el chip WiFi
 i=0; while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 15 ]; do echo 1 > /dev/wmtWifi; sleep 1; i=$((i+1)); done
 echo "wifi: $i intentos"
-sh /data/linux/entrar.sh 'sh /root/sesion.sh'
+# modo GPU (opcional): existe /data/linux/modo-gpu. Si falla vuelve solo a la sesion normal y borra la marca
+if [ -f /data/linux/modo-gpu ] && [ -r /data/linux/gpu/arranque-gpu.sh ]; then
+  sh /data/linux/gpu/arranque-gpu.sh || { rm -f /data/linux/modo-gpu; for s in hwservicemanager servicemanager logd; do stop $s; done; sh /data/linux/entrar.sh 'sh /root/sesion.sh'; }
+else
+  sh /data/linux/entrar.sh 'sh /root/sesion.sh'
+fi
 r=$(cat $A/root/resultado); echo "resultado: $r"
 chown -R media_rw:media_rw /data/media/0/Libros
 sync

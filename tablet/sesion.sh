@@ -1,6 +1,6 @@
 #!/bin/sh
 # Dentro de Alpine: Xorg + botones + KOReader como inicio. Las demas ventanas se abren desde el (ventana.sh)
-cd /root; export TZ='<-03>3' LANG=es_ES.UTF-8 XDG_RUNTIME_DIR=/tmp/run
+hostname tableta; cd /root; export TZ='<-03>3' LANG=es_ES.UTF-8 XDG_RUNTIME_DIR=/tmp/run
 mkdir -p -m 700 $XDG_RUNTIME_DIR
 rm -f /tmp/pedido /tmp/directo /tmp/.X0-lock /tmp/.X11-unix/X0 /dev/input/tactil
 rm -f /tmp/pan; mkfifo /tmp/pan

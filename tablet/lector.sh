@@ -13,10 +13,22 @@ sh /data/linux/entrar.sh true
 grep -q " $A/root/libros " /proc/mounts || mount -o bind /data/media/0/Libros $A/root/libros
 echo 0 > /sys/class/graphics/fb0/blank
 echo 150 > /sys/class/leds/lcd-backlight/brightness
-# por defecto queda un solo nucleo encendido
-echo 3 > /proc/hps/num_base_perf_serv
+# Rendimiento (por defecto): los 4 nucleos siempre encendidos (sin latencia de hotplug), frecuencia minima 1.0 GHz,
+# swap en zram agresivo y cache de archivos. Con /data/linux/modo-ahorro vuelve al ajuste anterior (mas bateria).
+if [ -f /data/linux/modo-ahorro ]; then
+  echo 3 > /proc/hps/num_base_perf_serv
+  echo 1001000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq
+else
+  echo 4 > /proc/hps/num_base_perf_serv
+  echo 1105000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq
+  echo 40 > /proc/hps/up_threshold
+  echo 100 > /proc/sys/vm/swappiness
+  echo 50 > /proc/sys/vm/vfs_cache_pressure
+  echo 8192 > /proc/sys/vm/min_free_kbytes
+  echo 0 > /proc/sys/vm/page-cluster
+  echo noop > /sys/block/mmcblk0/queue/scheduler
+fi
 echo 512 > /sys/block/mmcblk0/queue/read_ahead_kb
-echo 1001000 > /sys/devices/system/cpu/cpu0/cpufreq/scaling_min_freq
 for l in $(cat /sys/power/wake_lock); do echo $l > /sys/power/wake_unlock; done
 # al arrancar sin Android nadie enciende el chip WiFi
 i=0; while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 15 ]; do echo 1 > /dev/wmtWifi; sleep 1; i=$((i+1)); done

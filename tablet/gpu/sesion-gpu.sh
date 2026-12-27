@@ -1,6 +1,6 @@
 #!/bin/sh
 # Dentro de Alpine: cage (compositor con la GPU, via hwcomposer) + XWayland + KOReader/IceWM como clientes.
-cd /root; export TZ='<-03>3' LANG=es_ES.UTF-8 XDG_RUNTIME_DIR=/tmp/run
+hostname tableta; cd /root; export TZ='<-03>3' LANG=es_ES.UTF-8 XDG_RUNTIME_DIR=/tmp/run
 mkdir -p -m 700 $XDG_RUNTIME_DIR
 rm -f /tmp/pedido /tmp/directo
 sh /root/musica.sh stop

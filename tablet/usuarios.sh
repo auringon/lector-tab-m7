@@ -13,3 +13,4 @@ mkdir -p /home/emax; chown emax:users /home/emax
 chown emax:users /home/emax/.profile
 # libros accesibles para emax
 [ -e /home/emax/libros ] || ln -s /root/libros /home/emax/libros
+echo tableta > /etc/hostname

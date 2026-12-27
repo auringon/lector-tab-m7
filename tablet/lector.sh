@@ -10,6 +10,7 @@ for s in cameraserver camerahalserver media mediacodec mediadrm mediaextractor m
 
 mkdir -p /data/media/0/Libros
 sh /data/linux/entrar.sh true
+mkdir -p $A/root/libros
 grep -q " $A/root/libros " /proc/mounts || mount -o bind /data/media/0/Libros $A/root/libros
 echo 0 > /sys/class/graphics/fb0/blank
 echo 150 > /sys/class/leds/lcd-backlight/brightness
@@ -31,7 +32,8 @@ fi
 echo 512 > /sys/block/mmcblk0/queue/read_ahead_kb
 for l in $(cat /sys/power/wake_lock); do echo $l > /sys/power/wake_unlock; done
 # al arrancar sin Android nadie enciende el chip WiFi
-i=0; while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 15 ]; do echo 1 > /dev/wmtWifi; sleep 1; i=$((i+1)); done
+# si el WiFi esta apagado por el usuario no se espera al chip (ahorra hasta 15 s de arranque)
+i=0; if [ ! -e $A/etc/wifi/apagado ]; then while [ ! -e /sys/class/net/wlan0 ] && [ $i -lt 15 ]; do echo 1 > /dev/wmtWifi; sleep 1; i=$((i+1)); done; fi
 echo "wifi: $i intentos"
 # modo GPU (opcional): existe /data/linux/modo-gpu. Si falla vuelve solo a la sesion normal y borra la marca
 if [ -f /data/linux/modo-gpu ] && [ -r /data/linux/gpu/arranque-gpu.sh ]; then

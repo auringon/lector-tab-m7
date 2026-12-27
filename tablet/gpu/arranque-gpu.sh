@@ -27,6 +27,9 @@ t0=$(cut -d. -f1 /proc/uptime)
 sh $L/entrar.sh 'sh /root/sesion-gpu.sh' > $L/gpu-sesion.txt 2>&1
 t1=$(cut -d. -f1 /proc/uptime)
 kill -9 $HWC 2>/dev/null
-[ $((t1 - t0)) -ge 15 ] && [ -s $R/root/resultado ] && exit 0
-echo "GPU: la sesion duro $((t1 - t0)) s sin resultado: se usa el modo normal"
+res=$(cat $R/root/resultado 2>/dev/null)
+# apagar/reiniciar pedidos por el usuario cuentan siempre, aunque sean rapidos
+case "$res" in apagar|reiniciar) exit 0;; esac
+[ $((t1 - t0)) -ge 15 ] && [ -n "$res" ] && exit 0
+echo "GPU: la sesion duro $((t1 - t0)) s con resultado '$res': se usa el modo normal"
 exit 1

@@ -5,6 +5,8 @@ mkdir -p -m 700 $XDG_RUNTIME_DIR
 rm -f /tmp/pedido /tmp/directo /tmp/.X0-lock /tmp/.X11-unix/X0 /dev/input/tactil
 rm -f /tmp/pan; mkfifo /tmp/pan
 sh /root/musica.sh stop
+# con 1 GB, matar firefox/mpv a tiempo antes de que el sistema se congele
+pidof earlyoom > /dev/null || earlyoom -m 6 -s 30 -r 0 --prefer '(firefox|mpv|xterm)' --avoid '(luajit|Xorg|cage|icewm)' > /root/earlyoom.txt 2>&1 &
 /root/papel > /root/papel.txt 2>&1 # tono papel por hardware
 [ -s .brillo ] && cat .brillo > /sys/class/leds/lcd-backlight/brightness
 /root/botones ${REPOSO:-600} > /root/botones.txt 2>&1 &
@@ -17,7 +19,7 @@ i=0; while [ ! -S /tmp/.X11-unix/X0 ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)
 [ -e /etc/wifi/apagado ] || sh /root/red.sh si > /root/red.txt 2>&1 &
 xrdb -merge /root/.Xresources
 ( while kill -0 $X 2>/dev/null; do icewm; sleep 1; done ) > /root/icewm.txt 2>&1 &
-[ -e /root/.config/koreader/.tablet-4 ] || ( cd /opt/koreader/lib/koreader && ./luajit /root/preajustes.lua ) > /root/preajustes.txt 2>&1
+[ -e /root/.config/koreader/.tablet-5 ] || ( cd /opt/koreader/lib/koreader && ./luajit /root/preajustes.lua ) > /root/preajustes.txt 2>&1
 fallas=0; res=falla
 while [ $fallas -lt 3 ]; do
   t0=$(date +%s)

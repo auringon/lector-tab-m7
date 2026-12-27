@@ -32,6 +32,7 @@ if [ "${2:-}" = configure ] || [ ! -f "$SRC/hybris/Makefile" ]; then
   echo "== configure"
   enu "cd /mnt/src/hybris && CFLAGS='$X' CXXFLAGS='$X' ./autogen.sh --prefix=/opt/hybris --enable-arch=arm --enable-mali-quirks --enable-wayland --disable-tests --with-android-headers=/mnt/hdr --with-default-egl-platform=x11 --with-default-hybris-ld-library-path=/vendor/lib/egl:/vendor/lib/hw:/vendor/lib:/system/lib" | tail -8
 fi
+if [ "${2:-}" = configure ]; then echo "== make clean (objetos de una configuracion anterior quedarian obsoletos)"; enu 'cd /mnt/src/hybris && make clean >/dev/null 2>&1'; fi
 echo "== make -k"
 enu 'cd /mnt/src/hybris && make -k -j4 2>&1' > "$MLOG"
 grep -E ' error|Error [0-9]|undefined reference|fatal error' "$MLOG" | grep -v '^make' | sort -u | head -60

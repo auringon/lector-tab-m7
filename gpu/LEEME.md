@@ -30,3 +30,18 @@ pkexec sh gpu/iterar.sh ~/hybris-musl/src configure
 
 ## Lo que sigue
 Compositor Wayland (wlroots + cage con los parches de brtwrs, backend hwcomposer) y adaptar KOReader/escritorio. Ver `../README.md`.
+
+## Estado (27/12/2026): cage + foot en pantalla con la GPU
+
+`probar-cage.sh` (se corre en la tableta, con adb) levanta el HWC2 de Android a mano y ejecuta
+`cage -r -- foot` desde Alpine/musl con el backend `hwcomposer` de wlroots. Resultado: el
+compositor usa `GL renderer: Mali-400 MP` y `foot` se ve (verificado con `grim`).
+
+Lo que hizo falta, por orden de aparicion:
+- plazos `timespec` de Bionic (32 bits) convertidos a 64 bits de musl en los hooks pthread (`libhybris-musl.diff`);
+- librerias de Android que el HWC2 pide y que la poda de `/system` habia borrado (libfmq, libion, libpower, android.hardware.power@1.x, android.hidl.memory@1.0, libGLESv1_CM, ...), sacadas de una imagen Halium 9 propia (no se publican);
+- dentro del /dev del chroot: `binder hwbinder vndbinder ion mali ashmem`, y montar `/dev/__properties__` (sin eso `waitForHwServiceManager` espera para siempre) y `/dev/socket` (logs de Android);
+- `WLR_NO_PARTIAL_UPDATE=1` (parche en `bajar-wlr.sh`): `eglSetDamageRegionKHR` falla con el Mali.
+
+Pendiente: integrar en el arranque normal (hoy la prueba apaga el servicio `lector`), rotacion, entrada tactil,
+y adaptar KOReader/IceWM/Firefox al compositor (XWayland).

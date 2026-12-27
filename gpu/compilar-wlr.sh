@@ -1,0 +1,42 @@
+#!/bin/sh
+# Compila wlroots+cage en el chroot Alpine armv7.
+# Uso: pkexec sh gpu/compilar-wlr.sh CARPETA   (CARPETA preparada con bajar-fuentes.sh y bajar-wlr.sh; antes iterar.sh debe haber generado el paquete de libhybris)
+# Root solo monta, extrae el libhybris ya compilado y corre apk; meson/ninja corren con tu uid. Log: /var/log/hybris-wlr.log
+set -u
+[ "$(id -u)" = 0 ] || { echo "correr como root" >&2; exit 1; }
+D=$(cd "${1:?uso: compilar-wlr.sh CARPETA}" && pwd)
+W=${W:-/var/lib/hybris-alpine}
+AQUI=$(cd "$(dirname "$0")" && pwd)
+OWN=${PKEXEC_UID:-${SUDO_UID:-0}}
+[ "$OWN" != 0 ] || { echo "lanzar con pkexec o sudo desde un usuario normal" >&2; exit 1; }
+[ "$(stat -c %u "$D")" = "$OWN" ] && [ -d "$D/wlr/wlroots" ] && [ -d "$W/bin" ] && [ -f "$W/salida/hybris-musl-armv7.tar.gz" ] \
+  || { echo "faltan fuentes, chroot o paquete de libhybris" >&2; exit 1; }
+LOG=/var/log/hybris-wlr.log
+exec > "$LOG" 2>&1
+chmod 644 "$LOG"
+# root no escribe ni hace chown dentro de carpetas del usuario: la carpeta de salida la crea el usuario
+setpriv --reuid="$OWN" --regid="$OWN" --clear-groups mkdir -p "$D/out/opt/wlr" || { echo "no pude crear $D/out"; exit 1; }
+mkdir -p "$W/mnt/work" "$W/mnt/hdr" "$W/opt/wlr"
+install -o root -g root -m 755 "$AQUI/build-wlr.sh" "$W/build-wlr.sh"
+cleanup() { for d in "$W/opt/wlr" "$W/mnt/hdr" "$W/mnt/work" "$W/dev" "$W/proc"; do umount -R "$d" 2>/dev/null || umount -l "$d" 2>/dev/null; done; }
+trap cleanup EXIT
+mount -t proc proc "$W/proc" && mount -t tmpfs -o mode=755 tmpfs "$W/dev" \
+  && for n in null zero urandom random tty; do cp -a /dev/$n "$W/dev/$n"; done \
+  && mount --bind "$D" "$W/mnt/work" && mount --bind "$D/out/opt/wlr" "$W/opt/wlr" && mount --bind "$D/android-headers" "$W/mnt/hdr" \
+  || { echo "RESULTADO: no pude montar"; exit 1; }
+en() { chroot "$W" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root sh -c "$1"; }
+enu() { chroot --userspec="$OWN:$OWN" "$W" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/tmp sh -c "$1"; }
+echo "== dependencias (apk antes de desempaquetar contenido del usuario)"
+en 'apk add --no-cache meson ninja pkgconf wayland-dev wayland-protocols pixman-dev libxkbcommon-dev libinput-dev eudev-dev libdrm-dev mesa-dev hwdata-dev libseat-dev 2>&1 | tail -3'
+echo "== libhybris dentro del chroot (solo ./opt/hybris, con tu uid)"
+rm -rf "$W/opt/hybris"
+install -d -o "$OWN" -g "$OWN" -m 755 "$W/opt/hybris" || exit 1
+enu 'tar -xzf /salida/hybris-musl-armv7.tar.gz -C / ./opt/hybris' || { echo "RESULTADO: no pude extraer libhybris"; exit 1; }
+echo "== meson/ninja"
+ML=$(mktemp) || exit 1
+enu 'sh /build-wlr.sh' > "$ML" 2>&1
+rc=$?
+grep -E 'error|ERROR|WLROOTS_OK|CAGE_OK|not found' "$ML" | sort -u | head -40
+tail -15 "$ML"
+rm -f "$ML"
+if [ "$rc" = 0 ]; then echo "RESULTADO: wlroots y cage compilan"; else echo "RESULTADO: fallo (rc=$rc)"; fi

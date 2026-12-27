@@ -12,7 +12,7 @@ index 575015b..5fec3ed 100644
  MAINTAINERCLEANFILES = \
  	aclocal.m4 compile config.guess config.sub \
 diff --git a/hybris/common/hooks.c b/hybris/common/hooks.c
-index 67bbf31..f7247ec 100644
+index 67bbf31..b635b98 100644
 --- a/hybris/common/hooks.c
 +++ b/hybris/common/hooks.c
 @@ -80,6 +80,10 @@ extern int my_property_list(void (*propfn)(const char *key, const char *value, v
@@ -42,7 +42,40 @@ index 67bbf31..f7247ec 100644
  
  static int _hybris_hook_pthread_attr_setstack(pthread_attr_t *__attr, void *stack_base, size_t stack_size)
  {
-@@ -923,7 +929,9 @@ static int _hybris_hook_pthread_cond_destroy(pthread_cond_t *cond)
+@@ -802,6 +808,22 @@ static int _hybris_hook_pthread_mutex_unlock(pthread_mutex_t *__mutex)
+     return pthread_mutex_unlock(realmutex);
+ }
+ 
++/* Bionic usa struct timespec de 32 bits; con musl (time_t de 64 bits) hay que convertirla antes de llamar a las funciones del host. */
++struct hybris_bionic_ts32 { int32_t tv_sec; int32_t tv_nsec; };
++static const struct timespec *hybris_conv_ts(const struct timespec *p, struct timespec *out)
++{
++#ifdef __GLIBC__
++    (void) out;
++    return p;
++#else
++    if (!p) return NULL;
++    const struct hybris_bionic_ts32 *b = (const void *) p;
++    out->tv_sec = b->tv_sec;
++    out->tv_nsec = b->tv_nsec;
++    return out;
++#endif
++}
++
+ static int _hybris_hook_pthread_mutex_lock_timeout_np(pthread_mutex_t *__mutex, unsigned __msecs)
+ {
+     struct timespec tv;
+@@ -855,7 +877,8 @@ static int _hybris_hook_pthread_mutex_timedlock(pthread_mutex_t *__mutex,
+         *((uintptr_t *)__mutex) = (uintptr_t) realmutex;
+     }
+ 
+-    return pthread_mutex_timedlock(realmutex, __abs_timeout);
++    struct timespec ts_c;
++    return pthread_mutex_timedlock(realmutex, hybris_conv_ts(__abs_timeout, &ts_c));
+ }
+ 
+ static int _hybris_hook_pthread_mutexattr_setpshared(pthread_mutexattr_t *__attr,
+@@ -923,7 +946,9 @@ static int _hybris_hook_pthread_cond_destroy(pthread_cond_t *cond)
           * when it is destroyed and bionic code does not always follow this
           * requirement. To prevent deadlocks reset the reference count of the
           * condition variable. */
@@ -52,7 +85,7 @@ index 67bbf31..f7247ec 100644
          ret = pthread_cond_destroy(realcond);
          free(realcond);
      }
-@@ -1051,7 +1059,21 @@ static int _hybris_hook_pthread_cond_clockwait(pthread_cond_t *cond, pthread_mut
+@@ -1051,10 +1076,26 @@ static int _hybris_hook_pthread_cond_clockwait(pthread_cond_t *cond, pthread_mut
          *((uintptr_t *) mutex) = (uintptr_t) realmutex;
      }
  
@@ -60,6 +93,8 @@ index 67bbf31..f7247ec 100644
      return pthread_cond_clockwait(realcond, realmutex, clock_id, abstime);
 +#else
 +    /* musl no tiene pthread_cond_clockwait: pasar el plazo a CLOCK_REALTIME */
++    struct timespec ts_c;
++    abstime = hybris_conv_ts(abstime, &ts_c);
 +    if (clock_id == CLOCK_REALTIME)
 +        return pthread_cond_timedwait(realcond, realmutex, abstime);
 +    struct timespec now, rt, abs_rt;
@@ -73,8 +108,51 @@ index 67bbf31..f7247ec 100644
 +#endif
  }
  
- static int _hybris_hook_pthread_cond_timedwait(pthread_cond_t *cond,
-@@ -1211,6 +1233,7 @@ static int _hybris_hook_pthread_rwlockattr_getpshared(pthread_rwlockattr_t *__at
+-static int _hybris_hook_pthread_cond_timedwait(pthread_cond_t *cond,
++static int hybris_cond_timedwait_impl(pthread_cond_t *cond,
+                 pthread_mutex_t *mutex, const struct timespec *abstime)
+ {
+     /* Both cond and mutex can be statically initialized, check for both */
+@@ -1090,6 +1131,28 @@ static int _hybris_hook_pthread_cond_timedwait(pthread_cond_t *cond,
+     return pthread_cond_timedwait(realcond, realmutex, abstime);
+ }
+ 
++static int _hybris_hook_pthread_cond_timedwait(pthread_cond_t *cond,
++                pthread_mutex_t *mutex, const struct timespec *abstime)
++{
++    struct timespec ts_c;
++    return hybris_cond_timedwait_impl(cond, mutex, hybris_conv_ts(abstime, &ts_c));
++}
++
++/* El plazo es de CLOCK_MONOTONIC: pasarlo a CLOCK_REALTIME (antes se trataba como REALTIME y vencia al instante) */
++static int _hybris_hook_pthread_cond_timedwait_monotonic(pthread_cond_t *cond,
++                pthread_mutex_t *mutex, const struct timespec *abstime)
++{
++    struct timespec ts_c, now_m, now_r, abs_r;
++    const struct timespec *a = hybris_conv_ts(abstime, &ts_c);
++    clock_gettime(CLOCK_MONOTONIC, &now_m);
++    clock_gettime(CLOCK_REALTIME, &now_r);
++    abs_r.tv_sec = now_r.tv_sec + (a->tv_sec - now_m.tv_sec);
++    abs_r.tv_nsec = now_r.tv_nsec + (a->tv_nsec - now_m.tv_nsec);
++    while (abs_r.tv_nsec < 0) { abs_r.tv_nsec += 1000000000L; abs_r.tv_sec--; }
++    while (abs_r.tv_nsec >= 1000000000L) { abs_r.tv_nsec -= 1000000000L; abs_r.tv_sec++; }
++    return hybris_cond_timedwait_impl(cond, mutex, &abs_r);
++}
++
+ static int _hybris_hook_pthread_cond_timedwait_relative_np(pthread_cond_t *cond,
+                 pthread_mutex_t *mutex, const struct timespec *reltime)
+ {
+@@ -1123,7 +1186,8 @@ static int _hybris_hook_pthread_cond_timedwait_relative_np(pthread_cond_t *cond,
+         *((uintptr_t *) mutex) = (uintptr_t) realmutex;
+     }
+ 
+-    struct timespec tv;
++    struct timespec tv, rel_c;
++    reltime = hybris_conv_ts(reltime, &rel_c);
+     clock_gettime(CLOCK_REALTIME, &tv);
+     tv.tv_sec += reltime->tv_sec;
+     tv.tv_nsec += reltime->tv_nsec;
+@@ -1211,6 +1275,7 @@ static int _hybris_hook_pthread_rwlockattr_getpshared(pthread_rwlockattr_t *__at
      return pthread_rwlockattr_getpshared(realattr, pshared);
  }
  
@@ -82,7 +160,7 @@ index 67bbf31..f7247ec 100644
  int _hybris_hook_pthread_rwlockattr_setkind_np(pthread_rwlockattr_t *attr, int pref)
  {
      pthread_rwlockattr_t *realattr = (pthread_rwlockattr_t *) *(uintptr_t *) attr;
-@@ -1228,6 +1251,7 @@ int _hybris_hook_pthread_rwlockattr_getkind_np(const pthread_rwlockattr_t *attr,
+@@ -1228,6 +1293,7 @@ int _hybris_hook_pthread_rwlockattr_getkind_np(const pthread_rwlockattr_t *attr,
  
      return pthread_rwlockattr_getkind_np(realattr, pref);
  }
@@ -90,7 +168,27 @@ index 67bbf31..f7247ec 100644
  
  /*
   * pthread_rwlock_* functions
-@@ -1584,10 +1608,15 @@ static int _hybris_hook_fgetpos(FILE *fp, bionic_fpos_t *pos)
+@@ -1330,7 +1396,8 @@ static int _hybris_hook_pthread_rwlock_timedrdlock(pthread_rwlock_t *__rwlock,
+ 
+     pthread_rwlock_t *realrwlock = hybris_set_realrwlock(__rwlock);
+ 
+-    return pthread_rwlock_timedrdlock(realrwlock, abs_timeout);
++    struct timespec ts_c;
++    return pthread_rwlock_timedrdlock(realrwlock, hybris_conv_ts(abs_timeout, &ts_c));
+ }
+ 
+ static int _hybris_hook_pthread_rwlock_wrlock(pthread_rwlock_t *__rwlock)
+@@ -1358,7 +1425,8 @@ static int _hybris_hook_pthread_rwlock_timedwrlock(pthread_rwlock_t *__rwlock,
+ 
+     pthread_rwlock_t *realrwlock = hybris_set_realrwlock(__rwlock);
+ 
+-    return pthread_rwlock_timedwrlock(realrwlock, abs_timeout);
++    struct timespec ts_c;
++    return pthread_rwlock_timedwrlock(realrwlock, hybris_conv_ts(abs_timeout, &ts_c));
+ }
+ 
+ static int _hybris_hook_pthread_rwlock_unlock(pthread_rwlock_t *__rwlock)
+@@ -1584,10 +1652,15 @@ static int _hybris_hook_fgetpos(FILE *fp, bionic_fpos_t *pos)
  {
      TRACE_HOOK("fp %p pos %p", fp, pos);
  
@@ -106,7 +204,7 @@ index 67bbf31..f7247ec 100644
  
      return ret;
  }
-@@ -1596,12 +1625,17 @@ static int _hybris_hook_fgetpos64(FILE *fp, bionic_fpos64_t *pos)
+@@ -1596,12 +1669,17 @@ static int _hybris_hook_fgetpos64(FILE *fp, bionic_fpos64_t *pos)
  {
      TRACE_HOOK("fp %p pos %p", fp, pos);
  
@@ -124,7 +222,7 @@ index 67bbf31..f7247ec 100644
  }
  
  static char* _hybris_hook_fgets(char *s, int n, FILE *fp)
-@@ -1699,22 +1733,32 @@ static int _hybris_hook_fsetpos(FILE *fp, const bionic_fpos_t *pos)
+@@ -1699,22 +1777,32 @@ static int _hybris_hook_fsetpos(FILE *fp, const bionic_fpos_t *pos)
  {
      TRACE_HOOK("fp %p pos %p", fp, pos);
  
@@ -157,7 +255,7 @@ index 67bbf31..f7247ec 100644
  }
  
  static long _hybris_hook_ftell(FILE *fp)
-@@ -2080,6 +2124,7 @@ static int _hybris_hook_versionsort(struct bionic_dirent **a,
+@@ -2080,6 +2168,7 @@ static int _hybris_hook_versionsort(struct bionic_dirent **a,
      return strverscmp((*a)->d_name, (*b)->d_name);
  }
  
@@ -165,7 +263,7 @@ index 67bbf31..f7247ec 100644
  static int _hybris_hook_scandirat(int fd, const char *dir,
                        struct bionic_dirent ***namelist,
                        int (*filter) (const struct bionic_dirent *),
-@@ -2141,6 +2186,7 @@ static int _hybris_hook_scandir(const char *dir,
+@@ -2141,6 +2230,7 @@ static int _hybris_hook_scandir(const char *dir,
  {
      return _hybris_hook_scandirat(AT_FDCWD, dir, namelist, filter, compar);
  }
@@ -173,7 +271,7 @@ index 67bbf31..f7247ec 100644
  
  static inline void swap(void **a, void **b)
  {
-@@ -2400,6 +2446,7 @@ int _hybris_hook_open(const char *pathname, int flags, ...)
+@@ -2400,6 +2490,7 @@ int _hybris_hook_open(const char *pathname, int flags, ...)
      return open(target_path, flags, mode);
  }
  
@@ -181,7 +279,7 @@ index 67bbf31..f7247ec 100644
  /**
   * Wrap some GCC builtin functions, which don't have any address
   */
-@@ -2425,6 +2472,7 @@ __THROW int _hybris_hook___snprintf_chk (char *__restrict __s, size_t __n, int _
+@@ -2425,6 +2516,7 @@ __THROW int _hybris_hook___snprintf_chk (char *__restrict __s, size_t __n, int _
  
      return ret;
  }
@@ -189,7 +287,7 @@ index 67bbf31..f7247ec 100644
  
  static __thread void *tls_hooks[16];
  
-@@ -2544,7 +2592,12 @@ static char* _hybris_hook__gnu_strerror_r(int errnum, char *buf, size_t buf_len)
+@@ -2544,7 +2636,12 @@ static char* _hybris_hook__gnu_strerror_r(int errnum, char *buf, size_t buf_len)
  {
      TRACE_HOOK("errnum %d buf '%s' buf len %zu", errnum, buf, buf_len);
  
@@ -202,7 +300,7 @@ index 67bbf31..f7247ec 100644
  }
  
  static int _hybris_hook_mprotect(void *addr, size_t len, int prot)
-@@ -2610,6 +2663,7 @@ static char* _hybris_hook_setlocale(int category, const char *locale)
+@@ -2610,6 +2707,7 @@ static char* _hybris_hook_setlocale(int category, const char *locale)
      return setlocale(category, locale);
  }
  
@@ -210,7 +308,7 @@ index 67bbf31..f7247ec 100644
  static void* _hybris_hook_mmap(void *addr, size_t len, int prot,
                    int flags, int fd, bionic_off_t offset)
  {
-@@ -2634,6 +2688,7 @@ static int _hybris_hook_munmap(void *addr, size_t length)
+@@ -2634,6 +2732,7 @@ static int _hybris_hook_munmap(void *addr, size_t length)
  
      return munmap(addr, length);
  }
@@ -218,7 +316,7 @@ index 67bbf31..f7247ec 100644
  
  extern size_t strlcat(char *dst, const char *src, size_t siz);
  extern size_t strlcpy(char *dst, const char *src, size_t siz);
-@@ -2985,7 +3040,9 @@ static struct _hook hooks_common[] = {
+@@ -2985,7 +3084,9 @@ static struct _hook hooks_common[] = {
      HOOK_DIRECT_NO_DEBUG(realloc),
      HOOK_DIRECT_NO_DEBUG(memalign),
      HOOK_DIRECT_NO_DEBUG(valloc),
@@ -228,7 +326,7 @@ index 67bbf31..f7247ec 100644
      HOOK_DIRECT(fread),
      HOOK_DIRECT_NO_DEBUG(getxattr),
      HOOK_DIRECT(mprotect),
-@@ -3037,8 +3094,10 @@ static struct _hook hooks_common[] = {
+@@ -3037,8 +3138,10 @@ static struct _hook hooks_common[] = {
      HOOK_DIRECT_NO_DEBUG(bcopy),
      HOOK_DIRECT_NO_DEBUG(bzero),
      HOOK_DIRECT_NO_DEBUG(ffs),
@@ -239,7 +337,18 @@ index 67bbf31..f7247ec 100644
      /* pthread.h */
      HOOK_DIRECT_NO_DEBUG(getauxval),
      HOOK_INDIRECT(gettid),
-@@ -3101,8 +3160,10 @@ static struct _hook hooks_common[] = {
+@@ -3081,8 +3184,8 @@ static struct _hook hooks_common[] = {
+     HOOK_INDIRECT(pthread_cond_wait),
+     HOOK_INDIRECT(pthread_cond_clockwait),
+     HOOK_INDIRECT(pthread_cond_timedwait),
+-    HOOK_TO(pthread_cond_timedwait_monotonic, _hybris_hook_pthread_cond_timedwait),
+-    HOOK_TO(pthread_cond_timedwait_monotonic_np, _hybris_hook_pthread_cond_timedwait),
++    HOOK_TO(pthread_cond_timedwait_monotonic, _hybris_hook_pthread_cond_timedwait_monotonic),
++    HOOK_TO(pthread_cond_timedwait_monotonic_np, _hybris_hook_pthread_cond_timedwait_monotonic),
+     HOOK_INDIRECT(pthread_cond_timedwait_relative_np),
+     HOOK_DIRECT_NO_DEBUG(pthread_key_delete),
+     HOOK_DIRECT_NO_DEBUG(pthread_getname_np),
+@@ -3101,8 +3204,10 @@ static struct _hook hooks_common[] = {
      HOOK_INDIRECT(pthread_attr_getschedparam),
      HOOK_INDIRECT(pthread_attr_setstacksize),
      HOOK_INDIRECT(pthread_attr_getstacksize),
@@ -250,7 +359,7 @@ index 67bbf31..f7247ec 100644
      HOOK_INDIRECT(pthread_attr_setstack),
      HOOK_INDIRECT(pthread_attr_getstack),
      HOOK_INDIRECT(pthread_attr_setguardsize),
-@@ -3231,7 +3292,9 @@ static struct _hook hooks_common[] = {
+@@ -3231,7 +3336,9 @@ static struct _hook hooks_common[] = {
      HOOK_DIRECT_NO_DEBUG(seekdir),
      HOOK_DIRECT_NO_DEBUG(telldir),
      HOOK_DIRECT_NO_DEBUG(dirfd),
@@ -260,7 +369,7 @@ index 67bbf31..f7247ec 100644
      HOOK_INDIRECT(alphasort),
      HOOK_INDIRECT(versionsort),
      /* fcntl.h */
-@@ -3254,7 +3317,9 @@ static struct _hook hooks_common[] = {
+@@ -3254,7 +3361,9 @@ static struct _hook hooks_common[] = {
      HOOK_DIRECT_NO_DEBUG(localtime_r),
      HOOK_DIRECT_NO_DEBUG(gmtime),
      HOOK_DIRECT_NO_DEBUG(abort),
@@ -270,7 +379,7 @@ index 67bbf31..f7247ec 100644
      /* unistd.h */
      HOOK_DIRECT_NO_DEBUG(access),
      /* grp.h */
-@@ -3286,13 +3351,17 @@ static struct _hook hooks_mm[] = {
+@@ -3286,13 +3395,17 @@ static struct _hook hooks_mm[] = {
      HOOK_DIRECT(putenv),
      HOOK_DIRECT(clearenv),
      HOOK_DIRECT_NO_DEBUG(dprintf),
@@ -288,7 +397,7 @@ index 67bbf31..f7247ec 100644
      /* unistd.h */
      HOOK_DIRECT(fork),
      HOOK_DIRECT_NO_DEBUG(ttyname),
-@@ -3316,19 +3385,29 @@ static struct _hook hooks_mm[] = {
+@@ -3316,19 +3429,29 @@ static struct _hook hooks_mm[] = {
      HOOK_DIRECT(setlocale),
      /* sys/mman.h */
  #if defined(LP64)
@@ -318,7 +427,7 @@ index 67bbf31..f7247ec 100644
      HOOK_INDIRECT(fputws),
      // It's enough to hook vfwprintf here as fwprintf will call it with a
      // proper va_list in place so we don't have to handle this here.
-@@ -3382,8 +3461,12 @@ static struct _hook hooks_mm[] = {
+@@ -3382,8 +3505,12 @@ static struct _hook hooks_mm[] = {
      /* dirent.h */
      HOOK_TO(readdir64, _hybris_hook_readdir),
      HOOK_TO(readdir64_r, _hybris_hook_readdir_r),
@@ -331,7 +440,7 @@ index 67bbf31..f7247ec 100644
  };
  
  static struct _hook hooks_n[] = {
-@@ -3396,8 +3479,12 @@ static struct _hook hooks_n[] = {
+@@ -3396,8 +3523,12 @@ static struct _hook hooks_n[] = {
      HOOK_INDIRECT(freopen64),
      HOOK_INDIRECT(fileno_unlocked),
      /* dirent.h */

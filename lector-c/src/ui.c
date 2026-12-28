@@ -428,6 +428,7 @@ static void guion_correr(const char *ruta) {
             else if (!strcmp(n, "noche")) { aj.oscuro = 1; } else if (!strcmp(n, "papel")) { aj.oscuro = 0; }
             else if (!strcmp(n, "teclado")) teclado_abrir("Clave de prueba", "", 1, NULL, NULL);
         }
+        else if (sscanf(l, "dormir %d", &a) == 1) usleep(a * 1000);
         else if (!strncmp(l, "tick", 4)) { if (actual->reloj) actual->reloj(); }
         else if (sscanf(l, "foto %249s", n) == 1) { repintar_ahora(); foto(n); }
         repintar_ahora();

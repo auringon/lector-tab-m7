@@ -1,5 +1,11 @@
+#define _GNU_SOURCE
 #include "tapas.h"
 #include <signal.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <grp.h>
+#include <sys/prctl.h>
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +21,6 @@
 #define TH 252
 static Tapa cache[NT]; static int sig;
 static Meta metas[64]; static char meta_r[64][600]; static int msig;
-static pid_t hijo;
 
 static void archivo(const char *ruta, const char *ext, char *b, size_t n) {
     unsigned h = 2166136261u; for (const char *p = ruta; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
@@ -41,37 +46,119 @@ const Meta *meta_get(const char *ruta) {
     if (fgets(m->autor, sizeof m->autor, f)) m->autor[strcspn(m->autor, "\n")] = 0;
     fclose(f); snprintf(meta_r[k], sizeof meta_r[k], "%s", ruta); m->ok = 1; return m;
 }
-void tapa_crear(const char *ruta, Doc *d) {
+static void guardar_tapa(const char *ruta, const char *titulo, const char *autor, const uint8_t *px, int w, int h) {
     char a[300], t[300]; archivo(ruta, "pgm", a, sizeof a); archivo(ruta, "txt", t, sizeof t);
     struct stat st; if (!stat(a, &st) && !stat(t, &st)) return;
     char dir[300]; snprintf(dir, sizeof dir, "%s/tapas", DIRCONF); mkdir(DIRCONF, 0755); mkdir(dir, 0755);
-    FILE *f = fopen(t, "w"); if (f) { const char *au = doc_autor(d); if (!strcasecmp(au, "unknown") || !strcasecmp(au, "desconocido")) au = ""; fprintf(f, "%s\n%s\n", doc_titulo(d), au); fclose(f); }
+    FILE *f = fopen(t, "w");
+    if (f) { if (!strcasecmp(autor, "unknown") || !strcasecmp(autor, "desconocido")) autor = ""; fprintf(f, "%s\n%s\n", titulo, autor); fclose(f); }
+    if (h > 0 && w > 0) { f = fopen(a, "wb"); if (f) { fprintf(f, "P5 %d %d 255\n", w, h); fwrite(px, 1, (size_t)w * h, f); fclose(f); } }
+}
+void tapa_crear(const char *ruta, Doc *d) { /* el libro lo abrio el usuario: ya esta en memoria */
+    char a[300], t[300]; archivo(ruta, "pgm", a, sizeof a); archivo(ruta, "txt", t, sizeof t);
+    struct stat st; if (!stat(a, &st) && !stat(t, &st)) return;
     uint8_t *b = malloc(TW * TH); if (!b) return;
     memset(b, 255, TW * TH);
     int h = doc_tapa(d, b, TW, TH);
-    if (h > 0) { f = fopen(a, "wb"); if (f) { fprintf(f, "P5 %d %d 255\n", TW, h); fwrite(b, 1, (size_t)TW * h, f); fclose(f); } }
+    guardar_tapa(ruta, doc_titulo(d), doc_autor(d), b, TW, h);
     free(b);
+}
+
+/* ---- portadas de libros sin abrir: un hijo por libro, sin privilegios y con limites; el padre escribe la cache ----
+ * El libro se abre de solo lectura en el padre y el hijo recibe el descriptor. El hijo no escribe nada en disco:
+ * devuelve titulo, autor y la miniatura por un pipe. */
+#define NOBODY 65534
+typedef struct { char titulo[160], autor[100]; int w, h; } Cab;
+static char **cola; static int ncola, icola;
+static pid_t hijo; static int pfd = -1; static time_t t_hijo; static char r_act[700];
+static uint8_t *rb; static size_t rn, rtot;
+
+static void hijo_correr(int fd, const char *nombre, int salida) {
+    struct rlimit l;
+    l.rlim_cur = l.rlim_max = 320u << 20; setrlimit(RLIMIT_AS, &l);
+    l.rlim_cur = l.rlim_max = 15; setrlimit(RLIMIT_CPU, &l);
+    l.rlim_cur = l.rlim_max = 0; setrlimit(RLIMIT_FSIZE, &l);
+    l.rlim_cur = l.rlim_max = 16; setrlimit(RLIMIT_NOFILE, &l);
+    l.rlim_cur = l.rlim_max = 0; setrlimit(RLIMIT_CORE, &l);
+    setpriority(PRIO_PROCESS, 0, 19);
+    prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+    if (geteuid() == 0) { /* soltar privilegios antes de tocar el libro; si no se puede, no se sigue */
+        if (setgroups(0, NULL) || setgid(NOBODY) || setuid(NOBODY) || geteuid() == 0 || getuid() == 0 || setuid(0) == 0) _exit(3);
+    }
+    Doc *d = doc_abrir_fd(fd, nombre, 360, 600, 0, 14, 0);
+    if (!d) _exit(4);
+    uint8_t *b = malloc(TW * TH); if (!b) _exit(5);
+    memset(b, 255, TW * TH);
+    Cab c; memset(&c, 0, sizeof c);
+    snprintf(c.titulo, sizeof c.titulo, "%s", doc_titulo(d)); snprintf(c.autor, sizeof c.autor, "%s", doc_autor(d));
+    c.w = TW; c.h = doc_tapa(d, b, TW, TH);
+    if (write(salida, &c, sizeof c) != (ssize_t)sizeof c) _exit(6);
+    size_t n = c.h > 0 ? (size_t)TW * c.h : 0, o = 0;
+    while (o < n) { ssize_t k = write(salida, b + o, n - o); if (k <= 0) _exit(7); o += (size_t)k; }
+    _exit(0);
+}
+static void terminar_actual(int ok) {
+    if (ok && rn >= sizeof(Cab)) {
+        Cab c; memcpy(&c, rb, sizeof c);
+        size_t n = c.h > 0 && c.h <= TH && c.w == TW ? (size_t)c.w * c.h : 0;
+        c.titulo[sizeof c.titulo - 1] = 0; c.autor[sizeof c.autor - 1] = 0;
+        if (rn >= sizeof c + n) guardar_tapa(r_act, c.titulo, c.autor, rb + sizeof c, c.w, n ? c.h : 0);
+    }
+    if (pfd >= 0) close(pfd);
+    pfd = -1; hijo = 0; rn = 0;
+}
+static void siguiente(void) {
+    while (icola < ncola) {
+        char *ruta = cola[icola++]; char a[300], t[300]; struct stat st;
+        archivo(ruta, "pgm", a, sizeof a); archivo(ruta, "txt", t, sizeof t);
+        if (!stat(a, &st) && !stat(t, &st)) continue;
+        int fd = open(ruta, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0) continue;
+        if (fstat(fd, &st) || !S_ISREG(st.st_mode)) { close(fd); continue; }
+        fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) & ~O_NONBLOCK);
+        int p[2]; if (pipe2(p, O_CLOEXEC)) { close(fd); continue; }
+        pid_t h = fork();
+        if (h == 0) {
+            int fd2 = dup(fd); close(fd);   /* sin CLOEXEC no hace falta: no hay exec; solo se evita el cierre */
+            close(p[0]);
+            const char *b = strrchr(ruta, '/'); hijo_correr(fd2, b ? b + 1 : ruta, p[1]);
+            _exit(9);
+        }
+        close(fd); close(p[1]);
+        if (h < 0) { close(p[0]); continue; }
+        fcntl(p[0], F_SETFL, O_NONBLOCK);
+        hijo = h; pfd = p[0]; t_hijo = time(NULL); rn = 0; snprintf(r_act, sizeof r_act, "%s", ruta);
+        return;
+    }
 }
 void tapas_fondo(const char **rutas, int n) {
     if (hijo > 0 || n <= 0) return;
-    char **copia = malloc(n * sizeof *copia); if (!copia) return;
-    for (int i = 0; i < n; i++) copia[i] = strdup(rutas[i]);
-    pid_t p = fork();
-    if (p == 0) {
-        setpriority(PRIO_PROCESS, 0, 19);
-        for (int i = 0; i < n; i++) {
-            char a[300], t[300]; struct stat st; archivo(copia[i], "pgm", a, sizeof a); archivo(copia[i], "txt", t, sizeof t);
-            if (!stat(a, &st) && !stat(t, &st)) continue;
-            Doc *d = doc_abrir(copia[i], 360, 600, 0, 14, 0);
-            if (d) { tapa_crear(copia[i], d); doc_cerrar(d); }
-        }
-        _exit(0);
-    }
-    for (int i = 0; i < n; i++) free(copia[i]);
-    free(copia); hijo = p > 0 ? p : 0;
+    for (int i = 0; i < ncola; i++) free(cola[i]);
+    free(cola); cola = malloc(n * sizeof *cola); ncola = 0; icola = 0;
+    if (!cola) return;
+    for (int i = 0; i < n; i++) if ((cola[ncola] = strdup(rutas[i]))) ncola++;
+    if (!rb) rb = malloc(sizeof(Cab) + (size_t)TW * TH);
+    rtot = sizeof(Cab) + (size_t)TW * TH;
+    if (rb) siguiente();
 }
 int tapas_trabajando(void) {
     if (hijo <= 0) return 0;
-    if (waitpid(hijo, NULL, WNOHANG) == hijo) { hijo = 0; for (int i = 0; i < NT; i++) { free(cache[i].d); cache[i].d = NULL; } return 0; }
-    return 1;
+    int cambio = 0;
+    for (;;) { /* leer lo que haya */
+        ssize_t k = read(pfd, rb + rn, rtot - rn);
+        if (k > 0) { rn += (size_t)k; if (rn >= rtot) break; continue; }
+        break;
+    }
+    int st; pid_t w = waitpid(hijo, &st, WNOHANG);
+    if (w == hijo) {
+        for (;;) { ssize_t k = read(pfd, rb + rn, rtot - rn); if (k <= 0) break; rn += (size_t)k; }
+        terminar_actual(WIFEXITED(st) && WEXITSTATUS(st) == 0); cambio = 1;
+    } else if (time(NULL) - t_hijo > 20) { /* libro que se cuelga o tarda demasiado */
+        kill(hijo, SIGKILL); waitpid(hijo, NULL, 0); terminar_actual(0);
+    }
+    if (hijo <= 0) {
+        siguiente();
+        if (hijo <= 0) { for (int i = 0; i < NT; i++) { free(cache[i].d); cache[i].d = NULL; } return 0; } /* cola terminada: refrescar */
+    }
+    (void)cambio; return 1;
 }

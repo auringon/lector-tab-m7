@@ -39,3 +39,12 @@
 - Archivos de control: todo bajo `RUTA_CONTROL` = `/run/tableta/` (incluye `musica.sock` y el socket cliente de wpa).
 - Límites: el historial de audio no tiene fecha (se ordena por el archivo de posiciones); el «Retomar»/mini reproductor toma lo que suena o la última posición guardada; las portadas de EPUB son la primera página renderizada.
 - Pruebas solo en PC (`pc-probar.sh`, variables `LECTOR_HORA/BAT/POS`); capturas en `~/.cache/lector-c-prueba/capturas` (fuera del repo).
+
+### Portadas en segundo plano (seguridad)
+Los libros son datos no confiables y el lector corre como root, así que las portadas de libros sin abrir se generan en un hijo por libro (`tapas.c`):
+- el padre abre el libro de solo lectura (`O_NOFOLLOW`, archivo regular) y pasa el descriptor; el hijo no abre rutas;
+- el hijo fija `RLIMIT_AS` 320 MB, `CPU` 15 s, `FSIZE` 0 (no puede escribir archivos), `NOFILE` 16, `CORE` 0, `nice 19` y `PR_SET_NO_NEW_PRIVS`;
+- si es root, hace `setgroups(0)`, `setgid(65534)`, `setuid(65534)` (uid numérico, no necesita /etc/passwd) y comprueba que no puede volver a root; si falla, termina sin abrir el libro;
+- devuelve título, autor y miniatura por un pipe; el padre (root) valida tamaños y escribe la caché;
+- el padre mata al hijo a los 20 s. Un libro a la vez.
+Verificado en la PC (usuario normal: límites y pipe); el cambio de uid solo se puede probar en la tableta (el hijo requiere poder leer `/usr/share/fonts/dejavu` y libmupdf, que son de lectura pública).

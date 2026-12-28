@@ -1,6 +1,7 @@
 #include "doc.h"
 #include <mupdf/fitz.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -29,6 +30,19 @@ static fz_font *cargar_fuente(fz_context *ctx, const char *nombre, int negrita, 
     return f;
 }
 
+static int fd_prestado = -1;
+static fz_document *abrir_doc(fz_context *ctx, const char *ruta) {
+    if (fd_prestado < 0) return fz_open_document(ctx, ruta);
+    FILE *fp = fdopen(fd_prestado, "rb"); fd_prestado = -1;
+    if (!fp) fz_throw(ctx, FZ_ERROR_GENERIC, "fdopen");
+    fz_stream *st = fz_open_file_ptr_no_close(ctx, fp);
+    fz_document *r = NULL;
+    fz_try(ctx) r = fz_open_document_with_stream(ctx, ruta, st);
+    fz_always(ctx) fz_drop_stream(ctx, st);
+    fz_catch(ctx) fz_rethrow(ctx);
+    return r;
+}
+
 Doc *doc_abrir(const char *ruta, int ancho, int alto, int margen, int em, int familia) {
     Doc *d = calloc(1, sizeof *d);
     if (!d) return NULL;
@@ -43,9 +57,9 @@ Doc *doc_abrir(const char *ruta, int ancho, int alto, int margen, int em, int fa
         fz_install_load_system_font_funcs(d->ctx, cargar_fuente, NULL, NULL);
 #if FZ_VERSION_MAJOR == 1 && FZ_VERSION_MINOR < 28
         fz_set_use_document_css(d->ctx, !getenv("LECTOR_SIN_CSS_DOC")); fz_set_user_css(d->ctx, CSS);
-        d->d = fz_open_document(d->ctx, ruta);
+        d->d = abrir_doc(d->ctx, ruta);
 #else
-        d->d = fz_open_document(d->ctx, ruta);
+        d->d = abrir_doc(d->ctx, ruta);
         fz_style_document(d->ctx, d->d, !getenv("LECTOR_SIN_CSS_DOC"), CSS);
 #endif
         d->reflujo = fz_is_document_reflowable(d->ctx, d->d);
@@ -202,4 +216,12 @@ int doc_buscar(Doc *d, int desde, const char *aguja) {
         if (hit > 0) res = n;
     }
     return res;
+}
+
+/* Abre un libro ya abierto (solo lectura) por su descriptor; "nombre" solo sirve para reconocer el formato. El descriptor pasa a ser del Doc. */
+Doc *doc_abrir_fd(int fd, const char *nombre, int ancho, int alto, int margen, int em, int familia) {
+    fd_prestado = fd;
+    Doc *r = doc_abrir(nombre, ancho, alto, margen, em, familia);
+    if (fd_prestado >= 0) { close(fd_prestado); fd_prestado = -1; }
+    return r;
 }

@@ -7,6 +7,7 @@ typedef struct Doc Doc;
 typedef struct { char *titulo; int nivel, pagina; } Indice;
 
 Doc *doc_abrir(const char *ruta, int ancho, int alto, int margen, int em, int familia); /* familia: 0 serif 1 sans 2 mono */ /* area de lectura ancho x alto; el texto reflujo usa ancho-2*margen */
+Doc *doc_abrir_fd(int fd, const char *nombre, int ancho, int alto, int margen, int em, int familia);
 void doc_cerrar(Doc *d);
 int doc_reflujo(Doc *d);            /* 1 si es EPUB/FB2/HTML (el texto se vuelve a maquetar) */
 void doc_maquetar(Doc *d, int em);  /* cambia el tamano de letra (solo reflujo) */

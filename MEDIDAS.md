@@ -125,3 +125,15 @@ El kernel dejaba la CPU en 1,0 GHz aunque el gobernador fuera `performance` y el
 | Temperatura con 4 nucleos al 100 % durante 85 s | 45 -> 41 C | sin cambio |
 
 Se aplica en `ajustes()` de `tableta arranque` (salvo con `/data/linux/modo-ahorro`). Probado tras reinicio. No se toco `hps` (ya tiene los 4 nucleos fijos) ni `vmalloc` (requiere cambiar el boot.img).
+
+## Octava ronda: cmdline del kernel
+
+`fastboot boot` en este modelo (LK de MediaTek) arranca pero ignora la imagen temporal; para probar hay que escribir `boot` (`fastboot flash boot`). Se entra a fastboot sin botones con `reboot(RB_RESTART2, "bootloader")`. Se agrego `vmalloc=256M loglevel=0` a la cmdline (el ultimo valor gana sobre el de fabrica `vmalloc=496M`).
+
+| | Antes | Ahora |
+|---|---|---|
+| Memoria baja del kernel (`LowTotal`) | 496 MB | **741 MB** |
+| Espacio vmalloc | 496 MB | 256 MB |
+| MemAvailable en reposo | 872 MB | **886 MB** |
+
+Arranca igual (adb a los ~21 s, lector, WiFi y SSH sin cambios). Imagen vigente respaldada fuera del repo antes de escribir.

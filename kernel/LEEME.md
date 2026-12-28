@@ -58,3 +58,8 @@ y [mtkclient](https://github.com/bkerler/mtkclient): `python mtk w boot boot-ANT
 recovery, vbmeta, dtbo, lk, seccfg, nvram, nvdata, proinfo, protect1/2 y los preloader `mmcblk0boot0/1`
 (`adb exec-out "dd if=/dev/block/by-name/NOMBRE bs=65536"`; toybox no acepta `bs=1M`). nvram/nvdata/proinfo
 contienen IMEI/MAC/calibracion: **nunca** los subas a ningun sitio.
+
+## fastboot en la TB-7305F
+- Entrar sin botones (con tinit): programa de 5 lineas con `syscall(SYS_reboot, MAGIC1, MAGIC2, LINUX_REBOOT_CMD_RESTART2, "bootloader")`.
+- `fastboot boot IMG` NO aplica la imagen (el LK arranca la guardada); usar `fastboot flash boot IMG` con respaldo previo de la particion (`dd if=/dev/block/mmcblk0p7`).
+- Para cambiar la cmdline: `kernel/reempaquetar-boot.sh ACTUAL.img SALIDA.img --agregar "vmalloc=256M loglevel=0"` (salida fuera del repo).

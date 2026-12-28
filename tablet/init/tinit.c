@@ -146,7 +146,9 @@ static pid_t correr(char *const a[], int esperar) {
   return p;
 }
 
+/* adb root sin autenticacion (igual que el Android de esta tablet): solo con el marcador /cache/tinit.adb y si functionfs monto bien */
 static void usb_adb(void) {
+  if (access("/cache/tinit.adb", F_OK) != 0) { LOG("adb: apagado (falta /cache/tinit.adb)\n"); return; }
   escribir("/sys/module/musb_hdrc/parameters/kernel_init_done", "1");
   const char *g = "/config/usb_gadget/g1";
   char r[200];
@@ -160,7 +162,7 @@ static void usb_adb(void) {
   escribir(P("configs/b.1/strings/0x409/configuration"), "adb");
   char o[200]; snprintf(o, sizeof o, "%s/functions/ffs.adb", g); snprintf(r, sizeof r, "%s/configs/b.1/f1", g);
   if (symlink(o, r)) LOG("symlink ffs: %s\n", strerror(errno));
-  if (mount("adb", "/dev/usb-ffs/adb", "functionfs", 0, "uid=0,gid=0")) LOG("mount ffs: %s\n", strerror(errno));
+  if (mount("adb", "/dev/usb-ffs/adb", "functionfs", 0, "uid=0,gid=0")) { LOG("mount ffs: %s; no lanzo adbd\n", strerror(errno)); return; }
   setenv("ANDROID_SOCKET_adbd", "", 1); unsetenv("ANDROID_SOCKET_adbd");
   char *a[] = { "/system/bin/adbd", NULL };
   pid_t adb = correr(a, 0);

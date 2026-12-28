@@ -25,5 +25,5 @@ Archivos utiles: `PLAN.md`, `lector-c/ESTADO.md`, `lector-c/DISENO-UI.md`, `CONT
 ## tinit etapa 1 (EXPERIMENTAL, apagada por defecto)
 `tablet/init/tinit.c`: con el archivo `/cache/tinit.modo` arranca Linux directo (sin init de Android): monta /dev, particiones, modulos WiFi, gadget USB/adb y lanza `lector-arranque.sh`. Sin ese archivo cede a `/init` de Android.
 Hecho: coldboot de /dev, montajes, wmt_loader/launcher/wlan_assistant, chroot + Xorg. Pendiente: el gadget USB no se enlaza (`UDC: No such device`), asi que sin adb; /dev/graphics/fb0 recien corregido y sin verificar.
-Salvaguardas: una etapa 1 fallida deja `/cache/tinit.try` y el siguiente arranque usa Android y borra `tinit.modo`; Vol- al encender fuerza Android; vigilante reinicia a los 150 s si no hay X o canal. Log en `/cache/tinit.log`.
+adb solo con el marcador `/cache/tinit.adb` (root sin autenticacion, como el Android actual); sin adb el vigilante vuelve a Android. Salvaguardas: una etapa 1 fallida deja `/cache/tinit.try` y el siguiente arranque usa Android y borra `tinit.modo`; Vol- al encender fuerza Android; vigilante reinicia a los 150 s si no hay X o canal. Log en `/cache/tinit.log`.
 Si la tablet queda sin responder en este modo: mantener el boton de encendido 10-15 s (vuelve a Android solo).

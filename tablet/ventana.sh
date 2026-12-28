@@ -18,7 +18,7 @@ case "$1" in
   *) exit 1;;
 esac
 P=$!
-python3 /root/tablet.py $P $C & B=$!
+/root/barra $P $C & B=$!
 wait $P
 kill $B $(pidof svkbd-mobile-intl) 2>/dev/null
 exit 0

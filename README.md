@@ -82,7 +82,7 @@ En la tableta de referencia `/system` pasó de 362 MB a 72 MB.
 
 **Instalar desde cero:** ver *Instalación* (respaldar todas las particiones antes). **Restaurar:** `fastboot flash boot boot-ANTES.img` (o `dd` con adb root); si no arranca, modo BROM con mtkclient (`kernel/LEEME.md`).
 
-**Binarios:** en *Releases* están `botones`, `papel` y `novt.so` (compilados de `tablet/*.c` con gcc/musl armhf en la tableta; sha256 en el Release). Sirven sólo en Alpine armv7 musl.
+**Binarios:** en *Releases* están `botones`, `papel`, `barra` y `novt.so` (compilados de `tablet/*.c` con gcc/musl armhf en la tableta; sha256 en el Release). Sirven sólo en Alpine armv7 musl.
 
 ## Licencia
 

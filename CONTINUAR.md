@@ -42,7 +42,7 @@ Este repo pasa a ser la fuente. **No usar `traer.sh`**: copia desde una carpeta 
 - Navegador: Badwolf (WebKitGTK). Se quitaron Firefox, YouTube (`yt`, yt-dlp), NetSurf y el modo GPU; ver README.
 - Seguridad del navegador: Badwolf corre como `navegador` (uid 1001, grupo `aid_inet`, `setpriv --nnp`), definido en `usuarios.sh` y lanzado en `ventana.sh`; sin sandbox de WebKit por el kernel 4.9.
 - Se quitaron también git, perl, neovim, nmap, zsh y demás herramientas de consola; queda lo que figura en `paquetes.txt`.
-- `gcc`, `musl-dev` y `linux-headers` se conservan: `reinicia.sh` compila `botones.c`, `papel.c` y `novt.c`.
+- `gcc`, `musl-dev` y `linux-headers` se conservan: `reinicia.sh` compila `botones.c`, `papel.c`, `barra.c` (la barra inferior de Internet/Archivos, Xlib+Xft) y `novt.c`; `cabeceras.sh` baja las cabeceras de X11 a `/root/inc`. La tableta no lleva Python.
 - `/opt/glibc` **no** se puede borrar: es el cargador que usa el `luajit` de KOReader.
 
 ## Lo que no está en el repo

@@ -36,7 +36,7 @@ T="$RAIZ/tablet"
 cp -r "$T/." "$ARMADO/n/"
 for f in papel.c ventana.sh abrir.sh preajustes.lua botones.c novt.c xorg.conf sesion.sh \
          parche.lua abrir-lector.sh red.sh red-evento.sh musica.sh musica-mpv.lua sonido.sh paquetes.sh escritorio/teclado.sh \
-         escritorio/tablet.py escritorio/abriendo.raw; do
+         barra.c cabeceras.sh escritorio/abriendo.raw; do
     cp "$T/$f" "$ARMADO/alpine/root/"
 done
 cp "$T/entrar.sh" "$T/lector.sh" "$ARMADO/"

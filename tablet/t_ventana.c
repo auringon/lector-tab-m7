@@ -77,6 +77,8 @@ int cmd_ventana(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "uso: tableta ventana navegador|archivos|terminal\n"); return 2; }
   entorno_x();
   if (chdir("/root")) return 1;
+  int propia = x_iniciar(); /* con el lector sin X, Xorg vive solo mientras dure esta ventana */
+  if (propia < 0) { x_parar(); return 1; }
   unlink(CONTROL "/abrir");
   const char *que = argv[1], *clase;
   pid_t p = fork();
@@ -90,7 +92,7 @@ int cmd_ventana(int argc, char **argv) {
       execlp("xterm", "xterm", "-fa", "DejaVu Sans Mono", "-fs", "10", "-e", "su", "-l", "emax", "-s", "/bin/bash", (char *)NULL);
       _exit(127);
     }
-  } else { if (p == 0) _exit(1); waitpid(p, NULL, 0); return 1; }
+  } else { if (p == 0) _exit(1); waitpid(p, NULL, 0); if (propia) x_parar(); return 1; }
   char pid_s[16]; snprintf(pid_s, sizeof pid_s, "%d", p);
   pid_t b = fork();
   if (b == 0) { char *a[] = { "/root/barra", pid_s, (char *)clase, NULL }; execv(a[0], a); _exit(127); }
@@ -103,5 +105,6 @@ int cmd_ventana(int argc, char **argv) {
   }
   int k = pid_de("svkbd-mobile-intl");
   if (k > 0) kill(k, SIGTERM);
+  if (propia) x_parar();
   return 0;
 }

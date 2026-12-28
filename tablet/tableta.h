@@ -7,6 +7,8 @@
 
 int cmd_entrar(int argc, char **argv);   /* t_arranque.c */
 int cmd_arranque(int argc, char **argv);
+int x_iniciar(void);   /* t_sesion.c: Xorg+IceWM bajo demanda; 1 = lo arranco, 0 = ya estaba, -1 = fallo */
+void x_parar(void);
 int cmd_ventana(int argc, char **argv);  /* t_ventana.c */
 int cmd_teclado(int argc, char **argv);
 int cmd_abrir(int argc, char **argv);

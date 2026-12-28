@@ -19,6 +19,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mount.h>
+#include <time.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
@@ -115,6 +116,20 @@ static void nodos(const char *dir, mode_t tipo) {
   closedir(d);
 }
 static void coldboot(void) { nodos("/sys/dev/char", S_IFCHR); nodos("/sys/dev/block", S_IFBLK); }
+
+/* espera a que el proceso tenga abierto un archivo (ruta exacta del enlace en /proc/PID/fd) */
+static int espera_fd(pid_t pid, const char *ruta, int ms) {
+  for (int t = 0; t <= ms; t += 50) {
+    char d[64], l[256]; snprintf(d, sizeof d, "/proc/%d/fd", pid);
+    DIR *q = opendir(d);
+    if (q) { struct dirent *e;
+      while ((e = readdir(q))) { char f[300]; snprintf(f, sizeof f, "%s/%s", d, e->d_name); ssize_t n = readlink(f, l, sizeof l - 1);
+        if (n > 0) { l[n] = 0; if (!strcmp(l, ruta)) { closedir(q); return 1; } } }
+      closedir(q); }
+    usleep(50000);
+  }
+  return 0;
+}
 
 static void insmod(const char *ruta) {
   int f = open(ruta, O_RDONLY | O_CLOEXEC);
@@ -281,9 +296,11 @@ static int etapa1(void) {
     for (int i = 0; i < 300 && waitpid(l, &st, WNOHANG) != l; i++) usleep(100000);
     LOG("wmt_loader terminado\n"); }
   propset("vendor.connsys.driver.ready", "yes"); /* lo hace wmt_loader con property_set; aqui no hay servicio */
+  coldboot(); /* el loader registra /dev/stpwmt (major 190): sin este nodo el launcher se queda esperando */
   /* el launcher va DESPUES del loader (como en Android): es quien le dice al kernel el modo STP y la interfaz HIF */
-  { char *a[] = { "/vendor/bin/wmt_launcher", "-p", "/vendor/firmware/", NULL }; correr(a, 0); }
-  sleep(3); /* el launcher fija el modo STP/HIF en 1-2 s (mas con la sesion arrancando en paralelo); encender el WiFi antes deja al driver en mal estado */
+  { char *a[] = { "/vendor/bin/wmt_launcher", "-p", "/vendor/firmware/", NULL }; pid_t lp = correr(a, 0);
+    LOG("launcher abre stpwmt: %d\n", espera_fd(lp, "/dev/stpwmt", 10000)); }
+  usleep(700000); /* ya abierto, el kernel tarda un instante en registrar modo STP e interfaz HIF */ /* el launcher fija el modo STP/HIF en 1-2 s (mas con la sesion arrancando en paralelo); encender el WiFi antes deja al driver en mal estado */
   insmod("/vendor/lib/modules/wmt_chrdev_wifi.ko");
   insmod("/vendor/lib/modules/wlan_drv_gen2.ko");
   coldboot();
@@ -298,8 +315,8 @@ static int etapa1(void) {
 static void vigilante(void) { /* si en 90 s no hay pantalla, reinicia: el proximo arranque usa Android (marca /cache/tinit.try) */
   if (fork() == 0) {
     sleep(150);
-    /* sin pantalla, o (con adb activado) sin canal de control, no hay forma de arreglar nada a distancia: vuelve a Android */
-    if (access("/data/linux/alpine/tmp/.X11-unix/X0", F_OK) != 0 || (access("/cache/tinit.adb", F_OK) == 0 && access("/dev/tinit-canal", F_OK) != 0)) { LOG("vigilante: sin X o sin canal, reinicio\n"); sync(); reboot(RB_AUTOBOOT); }
+    /* sin lector en pantalla, o (con adb activado) sin canal de control, no hay forma de arreglar nada a distancia: vuelve a Android */
+    if (access("/data/linux/alpine/run/tableta/listo", F_OK) != 0 || (access("/cache/tinit.adb", F_OK) == 0 && access("/dev/tinit-canal", F_OK) != 0)) { LOG("vigilante: sin X o sin canal, reinicio\n"); sync(); reboot(RB_AUTOBOOT); }
     _exit(0);
   }
 }
@@ -311,12 +328,13 @@ static void supervisar(void) {
     /* marcador para no tocar el WiFi mientras se prueba (el driver MTK entra en panico del kernel si no esta inicializado) */
   if (access("/cache/tinit.nowifi", F_OK) == 0) close(open("/data/linux/alpine/etc/wifi/sin-hw", O_WRONLY | O_CREAT, 0644)); else unlink("/data/linux/alpine/etc/wifi/sin-hw");
     char *a[] = { "/system/bin/sh", "/system/bin/lector-arranque.sh", NULL };
-    pid_t p = correr(a, 0);
+    pid_t p = correr(a, 0); time_t t0 = time(NULL);
     int st;
     pid_t q;
     while ((q = wait(&st)) != p) if (q < 0 && errno != EINTR) break;
     LOG("lector-arranque salio (%d)\n", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
     { char *c[] = { "/system/bin/sh", "-c", "for f in /data/linux/arranque.txt /data/linux/alpine/root/xorg.out /data/linux/alpine/root/xorg.log /data/linux/alpine/root/lector-c.txt /data/linux/alpine/root/botones.txt /data/linux/alpine/root/icewm.txt; do echo == $f; tail -n 40 $f; done >> /cache/tinit.log 2>&1", NULL }; correr(c, 1); }
+    if (time(NULL) - t0 > 120) fallas = 0; /* una caida tras mucho uso no cuenta como arranque fallido */
     if (++fallas >= 3) { sync(); reboot(RB_AUTOBOOT); }
     sleep(3);
   }

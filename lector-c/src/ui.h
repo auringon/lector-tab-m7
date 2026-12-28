@@ -5,6 +5,11 @@
 #include "memo.h"
 #include "estado.h"
 
+/* USA_X: ventana X (Xlib). SOLO_FB: sin X, framebuffer + evdev (produccion en la tablet). SIN_X: simulacion sin pantalla (pruebas). */
+#if !defined(SIN_X) && !defined(SOLO_FB)
+#define USA_X 1
+#endif
+
 #define NAV_H 72            /* barra inferior: y 952..1024 */
 #define NAV_Y (AL - NAV_H)
 #define CONT_Y 112          /* donde empieza el contenido bajo el titulo */

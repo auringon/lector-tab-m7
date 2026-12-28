@@ -2,7 +2,7 @@
 #include "ui.h"
 #include "doc.h"
 #include "tapas.h"
-#ifndef SIN_X
+#ifdef USA_X
 #include <X11/keysym.h>
 #else
 #define XK_Right 0xff53

@@ -1,13 +1,15 @@
 #include "ui.h"
 #include "estado.h"
 #include "tapas.h"
-#ifndef SIN_X
+#ifdef USA_X
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <X11/keysym.h>
 #include <X11/extensions/XShm.h>
 #else
 #define XK_Right 0xff53
+#define XK_Prior 0xff55
+#define XK_Next 0xff56
 #endif
 #include <poll.h>
 #include <linux/input.h>
@@ -24,15 +26,16 @@
 #include <unistd.h>
 
 const Pantalla *actual;
+static void gabajo_reset(void) __attribute__((unused));
 static int pendiente = 1, fin = 0, codigo_salida = 0;
 static char aviso[120]; static time_t aviso_hasta;
 
-#ifndef SIN_X
+#ifdef USA_X
 static Display *dpy; static Window win; static GC gc; static XImage *img; static XShmSegmentInfo shm; static int usa_shm;
 #endif
 
 /* ---------- ventana ---------- */
-#ifndef SIN_X
+#ifdef USA_X
 static void ventana_iniciar(void) {
     if (!(dpy = XOpenDisplay(NULL))) { fprintf(stderr, "sin X (DISPLAY)\n"); exit(1); }
     int s = DefaultScreen(dpy); Visual *v = DefaultVisual(dpy, s); int prof = DefaultDepth(dpy, s);
@@ -85,6 +88,37 @@ void presentar(void) {
     if (usa_shm) XShmPutImage(dpy, win, gc, img, 0, y0, 0, y0, AN, y1 - y0, False);
     else XPutImage(dpy, win, gc, img, 0, y0, 0, y0, AN, y1 - y0);
     XSync(dpy, False);
+}
+#elif defined(SOLO_FB)
+/* Sin servidor X: se dibuja directo en el framebuffer y el tactil se lee del evdev que arma "botones" (/dev/input/tactil). */
+#include <sys/mman.h>
+#include <sys/ioctl.h>
+#include <linux/fb.h>
+static int fbf = -1, tf = -1, fbstride; static unsigned char *fbmem; static size_t fblen;
+static void ventana_iniciar(void) {
+    static const char *c[] = { "/dev/graphics/fb0", "/dev/fb0", NULL };
+    for (int i = 0; c[i] && fbf < 0; i++) fbf = open(c[i], O_RDWR | O_CLOEXEC);
+    struct fb_var_screeninfo v; struct fb_fix_screeninfo fx;
+    if (fbf < 0 || ioctl(fbf, FBIOGET_VSCREENINFO, &v) || ioctl(fbf, FBIOGET_FSCREENINFO, &fx)) { fprintf(stderr, "sin framebuffer\n"); exit(1); }
+    if (v.bits_per_pixel != 32 || (int)v.xres < AN || (int)v.yres < AL) { fprintf(stderr, "framebuffer %ux%u/%u no soportado\n", v.xres, v.yres, v.bits_per_pixel); exit(1); }
+    fbstride = fx.line_length; fblen = (size_t)fbstride * v.yres_virtual;
+    fbmem = mmap(NULL, fblen, PROT_READ | PROT_WRITE, MAP_SHARED, fbf, 0);
+    if (fbmem == MAP_FAILED) { fprintf(stderr, "mmap fb: fallo\n"); exit(1); }
+    tf = open("/dev/input/tactil", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (tf < 0) { fprintf(stderr, "sin /dev/input/tactil (arranca \"botones\" antes)\n"); exit(1); }
+}
+void ui_soltar_shm(void) {}
+void presentar(void) {
+    if (sucio0 >= sucio1) return;
+    int y0 = sucio0, y1 = sucio1; sucio0 = AL; sucio1 = 0;
+    if (access("/run/tableta/dormido", F_OK) == 0) { sucio0 = 0; sucio1 = AL; return; } /* pantalla apagada: se repinta al despertar */
+    for (int y = y0; y < y1; y++) {
+        u32 *d = (u32 *)(fbmem + (size_t)y * fbstride); const u32 *o = lienzo + (size_t)y * AN;
+        /* el panel espera 0xAABBGGRR (como el visual de Xorg en esta tableta); el lienzo es 0x00RRGGBB */
+        for (int x = 0; x < AN; x++) { u32 p = o[x]; d[x] = 0xff000000u | (p & 0xff00) | ((p & 0xff) << 16) | ((p >> 16) & 0xff); }
+    }
+    struct fb_var_screeninfo v; /* el panel solo muestra lo dibujado al recibir PAN_DISPLAY */
+    if (!ioctl(fbf, FBIOGET_VSCREENINFO, &v)) ioctl(fbf, FBIOPAN_DISPLAY, &v);
 }
 #else
 static void ventana_iniciar(void) {}
@@ -172,9 +206,13 @@ int ui_correr(const char *cmd) {
     if (p < 0) return -1;
     waitpid(p, &st, 0);
     /* descartar los toques que llegaron mientras no estaba al frente */
+#ifdef USA_X
     XSync(dpy, False);
     while (XPending(dpy)) { XEvent e; XNextEvent(dpy, &e); }
     XMapRaised(dpy, win);
+#elif defined(SOLO_FB)
+    { struct input_event d[32]; while (read(tf, d, sizeof d) > 0) ; gabajo_reset(); }
+#endif
     sucio0 = 0; sucio1 = AL; pendiente = 1;
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 #endif
@@ -340,11 +378,11 @@ void abrir_ruta_externa(const char *que) {
     mc_ico = !strcmp(que, "navegador") ? 0xF0AC : !strcmp(que, "archivos") ? 0xF07B : 0xF120;
     actual = &P_marco; pendiente = 1; repintar_ahora();
     char c[100]; snprintf(c, sizeof c, "/root/tableta ventana %s > /root/ventana.txt 2>&1", que);
-#ifndef SIN_X
+#ifdef USA_X
     XUnmapWindow(dpy, win); XFlush(dpy); /* el lector es override-redirect y tapaba la ventana externa */
 #endif
     ui_correr(c);
-#ifndef SIN_X
+#ifdef USA_X
     XMapRaised(dpy, win); XFlush(dpy);
 #endif
     actual = antes; pendiente = 1;
@@ -365,6 +403,7 @@ void apagar(const char *orden) {
 
 /* ---------- bucle ---------- */
 static int gx0, gy0, gabajo, gmovio;
+static void gabajo_reset(void) { gabajo = 0; gmovio = 0; }
 static void ev_abajo(int x, int y) { gabajo = 1; gmovio = 0; gx0 = x; gy0 = y; }
 static void ev_mueve(int x, int y) {
     if (!gabajo) return;
@@ -381,7 +420,7 @@ static void ev_arriba(int x, int y) {
     else if (actual->tocar) actual->tocar(x, y);
     pendiente = 1;
 }
-#ifndef SIN_X
+#ifdef USA_X
 static void evento(XEvent *e) {
     switch (e->type) {
     case Expose: if (e->xexpose.count == 0) { sucio0 = 0; sucio1 = AL; pendiente = 1; } break;
@@ -393,6 +432,21 @@ static void evento(XEvent *e) {
 }
 #endif
 
+#ifdef SOLO_FB
+/* evdev del tactil (ABS_X/ABS_Y/BTN_TOUCH, ya en pixeles 0..599 x 0..1023): se traduce a abajo/mueve/arriba */
+static void tactil_leer(void) {
+    static int x, y, abajo;
+    struct input_event e[32]; ssize_t n;
+    while ((n = read(tf, e, sizeof e)) > 0)
+        for (int i = 0; i < n / (int)sizeof e[0]; i++) {
+            if (e[i].type == EV_ABS) { if (e[i].code == ABS_X) x = e[i].value; else if (e[i].code == ABS_Y) y = e[i].value; }
+            else if (e[i].type == EV_KEY && e[i].code == BTN_TOUCH) {
+                if (e[i].value && !abajo) { abajo = 1; ev_abajo(x, y); }
+                else if (!e[i].value && abajo) { abajo = 0; ev_arriba(x, y); }
+            } else if (e[i].type == EV_SYN && abajo) ev_mueve(x, y);
+        }
+}
+#endif
 /* Pantalla -> archivo PNG (para pruebas sin pantalla): deflate "almacenado", sin librerias */
 static unsigned crc_t[256];
 static unsigned crc(unsigned c, const unsigned char *p, size_t n) {
@@ -461,6 +515,8 @@ static void guion_correr(const char *ruta) {
 }
 
 static void term(int s) { (void)s; fin = 1; }
+static volatile sig_atomic_t pide_foto;
+static void usr1(int s) { (void)s; pide_foto = 1; }
 
 /* Botones fisicos: VOL- pasa a la pagina siguiente y VOL+ a la anterior (el X de la tableta no ve /dev/input/event1) */
 static int kb_fd = -1;
@@ -480,7 +536,7 @@ static void teclas_fisicas(void) {
 #endif
 }
 int main(int argc, char **argv) {
-    signal(SIGTERM, term); signal(SIGINT, term); signal(SIGPIPE, SIG_IGN);
+    signal(SIGUSR1, usr1); signal(SIGTERM, term); signal(SIGINT, term); signal(SIGPIPE, SIG_IGN);
     est_cargar();
     ventana_iniciar();
     const char *fd = getenv("LECTOR_FUENTES");
@@ -498,11 +554,20 @@ int main(int argc, char **argv) {
 #else
     time_t ult = 0;
     while (!fin) {
+#ifdef USA_X
         while (XPending(dpy)) { XEvent e; XNextEvent(dpy, &e); evento(&e); if (fin) break; }
+#else
+        tactil_leer();
+#endif
+        if (pide_foto) { pide_foto = 0; foto("/tmp/captura.png"); }
         if (time(NULL) != ult) { ult = time(NULL); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
         if (!fin) repintar_ahora();
         if (fin) break;
+#ifdef USA_X
         struct pollfd p[2] = { { ConnectionNumber(dpy), POLLIN, 0 }, { kb_fd, POLLIN, 0 } };
+#else
+        struct pollfd p[2] = { { tf, POLLIN, 0 }, { kb_fd, POLLIN, 0 } };
+#endif
         poll(p, kb_fd >= 0 ? 2 : 1, 1000);
         teclas_fisicas();
     }

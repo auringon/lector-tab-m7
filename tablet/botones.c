@@ -163,6 +163,26 @@ static void despertar(void) {
   f = open(RUN("pan"), O_WRONLY | O_NONBLOCK); /* que el escritorio muestre lo que cambio durmiendo */
   if (f >= 0) { if (write(f, "x", 1) < 0) perror("pan"); close(f); }
 }
+/* Pruebas desde la PC (pc/toque.sh): "x y" = toque; "x0 y0 x1 y1" = arrastre. Entran por el mismo dispositivo virtual que el panel. */
+static int ff = -1;
+static void sintetico(void) {
+  char b[128]; ssize_t n = read(ff, b, sizeof b - 1);
+  if (n <= 0) return;
+  b[n] = 0;
+  int x0, y0, x1, y1, k = sscanf(b, "%d %d %d %d", &x0, &y0, &x1, &y1);
+  if (k != 2 && k != 4) return;
+  if (k == 2) { x1 = x0; y1 = y0; }
+  /* tipo B con ranura 0, igual que "trama": lo necesitan Xorg (ventanas externas) y lector-c (ABS_X/ABS_Y + BTN_TOUCH) */
+  emitir(EV_ABS, ABS_MT_SLOT, 0); emitir(EV_ABS, ABS_MT_TRACKING_ID, sig = (sig + 1) & 0x7fff);
+  emitir(EV_ABS, ABS_MT_POSITION_X, x0); emitir(EV_ABS, ABS_MT_POSITION_Y, y0);
+  emitir(EV_ABS, ABS_X, x0); emitir(EV_ABS, ABS_Y, y0); emitir(EV_KEY, BTN_TOUCH, 1); emitir(EV_SYN, SYN_REPORT, 0);
+  for (int i = 1; k == 4 && i <= 8; i++) {
+    usleep(20000); int x = x0 + (x1 - x0) * i / 8, y = y0 + (y1 - y0) * i / 8;
+    emitir(EV_ABS, ABS_MT_POSITION_X, x); emitir(EV_ABS, ABS_MT_POSITION_Y, y); emitir(EV_ABS, ABS_X, x); emitir(EV_ABS, ABS_Y, y); emitir(EV_SYN, SYN_REPORT, 0);
+  }
+  usleep(60000);
+  emitir(EV_ABS, ABS_MT_SLOT, 0); emitir(EV_ABS, ABS_MT_TRACKING_ID, -1); emitir(EV_KEY, BTN_TOUCH, 0); emitir(EV_SYN, SYN_REPORT, 0);
+}
 int main(int c, char **v) {
   long long lim = (c > 1 ? atoi(v[1]) : 600) * 1000LL, ult = ahora(), dos = 0, prox = 0;
   int up = 0, dn = 0, ant = 9;
@@ -173,7 +193,8 @@ int main(int c, char **v) {
   unlink(RUN("dormido"));
   if (crear()) { perror("tactil"); return 1; }
   ioctl(tf, EVIOCGRAB, 1); puts("tactil listo");
-  struct pollfd p[2] = {{kf, POLLIN, 0}, {tf, POLLIN, 0}};
+  mkfifo(RUN("toque"), 0600); ff = open(RUN("toque"), O_RDWR | O_NONBLOCK | O_CLOEXEC);
+  struct pollfd p[3] = {{kf, POLLIN, 0}, {tf, POLLIN, 0}, {ff, POLLIN, 0}};
   struct input_event e[32];
   for (;;) {
     /* despierta solo cuando hay algo que hacer: toque o tecla, fin del reposo, siguiente intento de suspender, o
@@ -183,7 +204,8 @@ int main(int c, char **v) {
     else if (lim > 0) pp = ult + lim - a0 + 1 > 1 ? ult + lim - a0 + 1 : 1;
     if (up && dn && (pp < 0 || pp > 250)) pp = 250;
     if (pp > 60000) pp = 60000;
-    poll(p, 2, (int)pp);
+    poll(p, ff >= 0 ? 3 : 2, (int)pp);
+    if (ff >= 0 && (p[2].revents & POLLIN)) sintetico();
     int n; long long t = ahora();
     while ((n = read(tf, e, sizeof e)) > 0) {
       if (!dormido) ult = t;

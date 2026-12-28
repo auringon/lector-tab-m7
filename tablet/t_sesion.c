@@ -114,6 +114,27 @@ static void lanzar_icewm(void) {
   ki = lanzar_en(a, "/root/icewm.txt");
 }
 
+/* Xorg + IceWM bajo demanda (modo sin X: solo mientras hay una ventana externa: navegador, archivos, terminal). */
+int x_iniciar(void) {
+  if (access("/tmp/.X11-unix/X0", F_OK) == 0) return 0;
+  unlink("/tmp/.X0-lock");
+  char *a[] = { "/usr/libexec/Xorg", ":0", "vt7", "-nocursor", "-noreset", "-sharevts", "-novtswitch", "-keeptty",
+                "-nolisten", "tcp", "-config", "/root/xorg.conf", "-logfile", "/root/xorg.log", NULL };
+  setenv("LD_PRELOAD", "/root/novt.so", 1);
+  pid_t k = lanzar_en(a, "/root/xorg.out");
+  unsetenv("LD_PRELOAD");
+  setenv("DISPLAY", ":0", 1);
+  if (k <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) return -1;
+  { char *b[] = { "timeout", "-k", "1", "5", "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(b, 1); }
+  { char *c[] = { "icewm", NULL }; lanzar_en(c, "/root/icewm.txt"); }
+  return 1;
+}
+void x_parar(void) {
+  const char *n[] = { "icewm", "Xorg", NULL };
+  for (int i = 0; n[i]; i++) { int p = pid_de(n[i]); if (p > 0) { kill(p, SIGTERM); for (int j = 0; j < 40 && kill(p, 0) == 0; j++) dormir_ms(50); if (kill(p, 0) == 0) kill(p, SIGKILL); } }
+  unlink("/tmp/.X11-unix/X0"); unlink("/tmp/.X0-lock");
+}
+
 static void parar(pid_t p, int ms) {
   if (p <= 0) return;
   kill(p, SIGTERM);
@@ -139,19 +160,22 @@ int cmd_sesion(int argc, char **argv) {
     if (f) { if (fgets(b, sizeof b, f) && b[0] > ' ') escribir("/sys/class/leds/lcd-backlight/brightness", b); fclose(f); } }
   { char *a[] = { "/root/botones", getenv("REPOSO") ? getenv("REPOSO") : "600", NULL }; kb = lanzar_en(a, "/root/botones.txt"); }
   if (kb <= 0 || !esperar_listo("/dev/input/tactil", 20, 200)) goto cerrar;
-  {
+  int sinx = access("/root/.sin-x", F_OK) == 0; /* produccion: lector-c dibuja en el framebuffer, sin servidor X */
+  if (!sinx) {
     char *a[] = { "/usr/libexec/Xorg", ":0", "vt7", "-nocursor", "-noreset", "-sharevts", "-novtswitch", "-keeptty",
                   "-nolisten", "tcp", "-config", "/root/xorg.conf", "-logfile", "/root/xorg.log", NULL };
     setenv("LD_PRELOAD", "/root/novt.so", 1);
     kx = lanzar_en(a, "/root/xorg.out");
     unsetenv("LD_PRELOAD");
   }
-  setenv("DISPLAY", ":0", 1);
-  if (kx <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) goto cerrar;
-  marca("xorg-listo");
+  if (!sinx) {
+    setenv("DISPLAY", ":0", 1);
+    if (kx <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) goto cerrar;
+  }
+  marca(sinx ? "sin-x" : "xorg-listo");
   if (access("/etc/wifi/apagado", F_OK) != 0 && access("/etc/wifi/sin-hw", F_OK) != 0) { char *a[] = { "/root/tableta", "red", "si", NULL }; lanzar_en(a, "/root/red.txt"); }
-  lanzar_icewm();
-  if (access("/root/.config/koreader/.tablet-5", F_OK) != 0) {
+  if (!sinx) lanzar_icewm();
+  if (!sinx && access("/root/.config/koreader/.tablet-5", F_OK) != 0) {
     char *a[] = { "timeout", "-k", "1", "10", "/bin/sh", "-c", "cd /opt/koreader/lib/koreader && exec ./luajit /root/preajustes.lua", NULL };
     pid_t p = lanzar_en(a, "/root/preajustes.txt");
     if (p > 0) waitpid(p, NULL, 0);
@@ -166,7 +190,7 @@ int cmd_sesion(int argc, char **argv) {
 
   int fallas = 0, respaldo = 0, nativo = 0, xrdb_hecho = 0;
   long tic = 0;
-  long icewm_en = ki > 0 ? 0 : uptime_ms() + 1000; /* 0 = nada pendiente */
+  long icewm_en = sinx || ki > 0 ? 0 : uptime_ms() + 1000; /* 0 = nada pendiente */
   while (fallas < 3) {
     int usar_c = !respaldo && !access("/root/.usar-lector-c", F_OK) && !access("/root/lector-c/lector-c", X_OK);
     if (usar_c != nativo) fallas = 0;
@@ -177,8 +201,8 @@ int cmd_sesion(int argc, char **argv) {
       dormir_ms(500);
     }
     long t0 = uptime_ms();
-    marca("lector-lanzado");
-    if (!xrdb_hecho) { /* recursos X para IceWM/xterm/Badwolf: no hacen falta para el lector, asi no demoran su aparicion */
+    marca("lector-lanzado"); close(open("/run/tableta/listo", O_WRONLY | O_CREAT, 0600)); /* tinit lo mira */
+    if (!sinx && !xrdb_hecho) { /* recursos X para IceWM/xterm/Badwolf: no hacen falta para el lector, asi no demoran su aparicion */
       char *a[] = { "timeout", "-k", "1", "5", "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(a, 0); xrdb_hecho = 1;
     }
     int pedido = 0;
@@ -192,7 +216,7 @@ int cmd_sesion(int argc, char **argv) {
         else if (q == ki) { ki = 0; icewm_en = uptime_ms() + 1000; }
         else if (q == kb) kb = 0;
       }
-      if (icewm_en && kx > 0 && uptime_ms() >= icewm_en) {
+      if (icewm_en && !sinx && kx > 0 && uptime_ms() >= icewm_en) {
         lanzar_icewm();
         icewm_en = ki > 0 ? 0 : uptime_ms() + 1000;
       }
@@ -204,7 +228,7 @@ int cmd_sesion(int argc, char **argv) {
       }
       /* vigilancia cada 30 s: rota logs y relanza earlyoom si murio */
       if (uptime_ms() >= tic) { tic = uptime_ms() + 30000; rotar_logs(); if (!pid_de("earlyoom")) lanzar_earlyoom(); }
-      if (pedido || kk <= 0 || kx <= 0 || kb <= 0) break;
+      if (pedido || kk <= 0 || (!sinx && kx <= 0) || kb <= 0) break;
       long espera = tic - uptime_ms();
       if (icewm_en && icewm_en - uptime_ms() < espera) espera = icewm_en - uptime_ms();
       if (espera < 0) espera = 0;
@@ -217,7 +241,7 @@ int cmd_sesion(int argc, char **argv) {
     }
     if (pedido) { parar(kk, 2000); kk = 0; break; }
     if (kk > 0) { parar(kk, 2000); kk = 0; }
-    if (kx <= 0 || kb <= 0) break; /* Xorg o botones murieron: la sesion termina como "falla" y lector-arranque la relanza entera */
+    if ((!sinx && kx <= 0) || kb <= 0) break; /* Xorg o botones murieron: la sesion termina como "falla" y lector-arranque la relanza entera */
 
     if (uptime_ms() - t0 < 20000) fallas++; else fallas = 0;
     if (!nativo && WIFEXITED(estado_kk) && WEXITSTATUS(estado_kk) == 85) dormir_ms(250);

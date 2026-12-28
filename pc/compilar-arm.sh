@@ -80,8 +80,8 @@ job novt.so gcc $W -shared -fPIC -o out/novt.so novt.c -ldl -lpthread &
 job dependencias gcc $W -o out/dependencias dependencias.c &
 if ls lc/*.c >/dev/null 2>&1; then
   # lector-c (flags de lector-c/compilar.sh); un fallo aqui no tumba lo demas
-  ( cd lc && job lector-c gcc -O2 -Wall -s -Wno-unused-result -Wno-format-truncation -Wno-misleading-indentation -I/usr/include/freetype2 \
-      -o ../out/lector-c $(ls *.c | grep -v prueba) /usr/lib/libmupdf.so.28 /usr/lib/libX11.so.6 /usr/lib/libXext.so.6 /usr/lib/libfreetype.so.6 -lm ) &
+  ( cd lc && job lector-c gcc -O2 -Wall -s -DSOLO_FB -Wno-unused-result -Wno-format-truncation -Wno-misleading-indentation -I/usr/include/freetype2 \
+      -o ../out/lector-c $(ls *.c | grep -v prueba) /usr/lib/libmupdf.so.28 /usr/lib/libfreetype.so.6 -lm ) &
 fi
 wait
 for n in tableta lector-arranque botones papel barra novt.so dependencias lector-c; do

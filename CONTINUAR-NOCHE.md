@@ -33,3 +33,9 @@ Salvaguardas: Vol- al encender = Android; un arranque con tinit que no llega a 6
 Si la tablet queda colgada: boton de encendido 10-15 s (vuelve a Android sola). Reiniciar desde adb: `adb reboot` no funciona sin property_service; usar `tableta limpiar; sync; echo u > /proc/sysrq-trigger; echo b > /proc/sysrq-trigger`.
 Probado: Reiniciar desde el lector (reboot(2), cierre limpio, sin fsck). Sin probar: Apagar (RB_POWER_OFF; no se puede volver a encender a distancia).
 Cosas que NO hay en este modo: bateria en Android UI, MTP, servicios de Android (no hacen falta), cargador apagado (el cargado lo hace el kernel; fuelgauged corre).
+
+## Sin servidor X (activo: `/root/.sin-x` en el chroot)
+`lector-c` se compila con `-DSOLO_FB`: framebuffer (/dev/graphics/fb0, formato 0xAABBGGRR, PAN_DISPLAY) y tactil de /dev/input/tactil (evdev virtual de `botones`). SIGUSR1 guarda /tmp/captura.png (o `pc/cap.sh` lee el fb).
+`tableta ventana navegador|archivos|terminal` arranca Xorg+IceWM (x_iniciar) solo mientras dura la ventana y los para (x_parar). Pruebas desde la PC: `pc/toque.sh X Y` / `X0 Y0 X1 Y1` (botones lee /run/tableta/toque).
+Volver al modo con X: `rm /root/.sin-x` en el chroot y recompilar lector-c sin `-DSOLO_FB` (pc/compilar-arm.sh) -> el lector abre su ventana en Xorg y KOReader vuelve a ser respaldo.
+Pendiente de probar a mano en la tablet: archivos (pcmanfm) y terminal desde el lector, y teclado en pantalla.

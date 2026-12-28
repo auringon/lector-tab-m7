@@ -64,3 +64,20 @@ Lo que queda: kernel 1,0 s + primera etapa de init 3,9 s (1,9 s son la compilaci
 - `xrdb` (recursos de X para IceWM/Badwolf) ya no se espera antes de abrir el lector: el lector se lanza 1,06 s antes.
 
 Resultado final: el lector se lanza a los **5,2 s** del encendido (28,0 s al empezar). WiFi conectado a los ~8 s, en paralelo. Queda del arranque de Android: kernel 1 s, init hasta `boot` ~3 s, nuestro servicio ~0,6 s.
+
+## Cuarta ronda: sin Android y sin servidor X (28-12-2026)
+
+`tinit` (PID 1 propio) reemplaza al init de Android, y `lector-c` ahora dibuja directo en el framebuffer (`-DSOLO_FB`, sin libX11/libXext) y lee el tactil del evdev virtual que arma `botones`. Xorg+IceWM ya no corren: `tableta ventana ...` los arranca solo mientras hay una ventana externa (navegador, archivos, terminal) y los para al cerrarla.
+
+| | Android + KOReader (inicio) | Android recortado + lector-c/X | tinit + lector-c sin X (ahora) |
+|---|---|---|---|
+| Lector a la vista | 28,0 s | 5,2 s | **4,3 s** |
+| WiFi conectado | — | ~8 s | **9,5 s** |
+| RSS total de todos los procesos | — | ~90 MB | **44 MB** |
+| RAM del lector en Inicio / con libro | 48,5 MB | 11-12 / 25-29 MB | **8,7 / 17,8 MB** |
+| MemAvailable en reposo | 810 MB | 852 MB | **862 MB** |
+| CPU en reposo (30 s) | ~0,3 % | 0,13 % | **0,11 %** |
+| Procesos que corren de Android | ~25 | 5 + init | 5 (adbd, wmt_launcher, wlan_assistant, fuelgauged, thermal; ~11 MB) |
+
+Faltaba en el WiFi: `wmt_launcher` no encontraba `/dev/stpwmt` porque el nodo lo crea `wmt_loader` y no habia coldboot despues; ahora el WiFi levanta en el primer intento y sin esperas fijas.
+Sin X no hay KOReader de respaldo (necesita X): si lector-c cae 3 veces la sesion falla y `lector-arranque.sh`/`tinit` reinician; tinit vuelve a Android si el arranque con tinit no llega a 60 s de lector vivo.

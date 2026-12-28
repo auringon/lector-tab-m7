@@ -104,10 +104,12 @@ static void ventana_iniciar(void) {
     fbstride = fx.line_length; fblen = (size_t)fbstride * v.yres_virtual;
     fbmem = mmap(NULL, fblen, PROT_READ | PROT_WRITE, MAP_SHARED, fbf, 0);
     if (fbmem == MAP_FAILED) { fprintf(stderr, "mmap fb: fallo\n"); exit(1); }
+    if (madvise(fbmem, fblen, MADV_DONTFORK)) { perror("madvise fb"); exit(1); } /* los hijos (que leen documentos ajenos) no heredan la pantalla */
     tf = open("/dev/input/tactil", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
     if (tf < 0) { fprintf(stderr, "sin /dev/input/tactil (arranca \"botones\" antes)\n"); exit(1); }
 }
-void ui_soltar_shm(void) {}
+/* en el hijo que procesa documentos: suelta la pantalla y el tactil (el mapeo ya no existe: MADV_DONTFORK) */
+void ui_soltar_shm(void) { fbmem = NULL; if (fbf >= 0) { close(fbf); fbf = -1; } if (tf >= 0) { close(tf); tf = -1; } }
 void presentar(void) {
     if (sucio0 >= sucio1) return;
     int y0 = sucio0, y1 = sucio1; sucio0 = AL; sucio1 = 0;
@@ -459,7 +461,9 @@ static void trozo(FILE *f, const char *tipo, const unsigned char *d, unsigned n)
     unsigned c = crc(crc(0, h + 4, 4), d, n); unsigned char t[4] = { c >> 24, c >> 16, c >> 8, c }; fwrite(t, 1, 4, f);
 }
 static void foto(const char *nombre) {
-    FILE *f = fopen(nombre, "wb"); if (!f) return;
+    /* carpeta de control (root, 0700), archivo nuevo y sin seguir enlaces */
+    unlink(nombre); int fd = open(nombre, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    FILE *f = fd >= 0 ? fdopen(fd, "wb") : NULL; if (!f) { if (fd >= 0) close(fd); return; }
     size_t fila = 1 + AN * 3, tot = fila * AL;
     unsigned char *raw = malloc(tot), *z = malloc(tot + tot / 65535 * 5 + 64); if (!raw || !z) { fclose(f); return; }
     for (int y = 0; y < AL; y++) { unsigned char *r = raw + y * fila; r[0] = 0;
@@ -559,7 +563,7 @@ int main(int argc, char **argv) {
 #else
         tactil_leer();
 #endif
-        if (pide_foto) { pide_foto = 0; foto("/tmp/captura.png"); }
+        if (pide_foto) { pide_foto = 0; foto(RUTA_CONTROL("captura.png")); }
         if (time(NULL) != ult) { ult = time(NULL); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
         if (!fin) repintar_ahora();
         if (fin) break;

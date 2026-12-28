@@ -115,9 +115,12 @@ static void lanzar_icewm(void) {
 }
 
 /* Xorg + IceWM bajo demanda (modo sin X: solo mientras hay una ventana externa: navegador, archivos, terminal). */
+void x_parar(void);
 int x_iniciar(void) {
-  if (access("/tmp/.X11-unix/X0", F_OK) == 0) return 0;
-  unlink("/tmp/.X0-lock");
+  /* no basta con que exista el socket: debe ser de root y haber un Xorg de root detras (otro usuario podria haber dejado uno falso) */
+  { struct stat sk, ps; char d[32]; int xp = pid_de("Xorg"); snprintf(d, sizeof d, "/proc/%d", xp > 0 ? xp : 0);
+    if (xp > 0 && !stat(d, &ps) && ps.st_uid == 0 && !lstat("/tmp/.X11-unix/X0", &sk) && S_ISSOCK(sk.st_mode) && sk.st_uid == 0) return 0; }
+  x_parar(); /* limpia cualquier Xorg/socket que no sea de confianza antes de arrancar el propio */
   char *a[] = { "/usr/libexec/Xorg", ":0", "vt7", "-nocursor", "-noreset", "-sharevts", "-novtswitch", "-keeptty",
                 "-nolisten", "tcp", "-config", "/root/xorg.conf", "-logfile", "/root/xorg.log", NULL };
   setenv("LD_PRELOAD", "/root/novt.so", 1);
@@ -125,6 +128,7 @@ int x_iniciar(void) {
   unsetenv("LD_PRELOAD");
   setenv("DISPLAY", ":0", 1);
   if (k <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) return -1;
+  { struct stat sk; if (lstat("/tmp/.X11-unix/X0", &sk) || !S_ISSOCK(sk.st_mode) || sk.st_uid != 0) return -1; }
   { char *b[] = { "timeout", "-k", "1", "5", "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(b, 1); }
   { char *c[] = { "icewm", NULL }; lanzar_en(c, "/root/icewm.txt"); }
   return 1;

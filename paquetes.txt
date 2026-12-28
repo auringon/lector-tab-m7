@@ -1,6 +1,6 @@
-# Paquetes de Alpine (armv7, v3.25) instalados en la tableta (minimo). gcc, musl-dev y linux-headers ya no se usan para el despliegue:
-# todo se compila en la PC (pc/compilar-arm.sh). Solo los usa el modo COMPILAR_EN_TABLETA=1 y lector-c/probar.sh; quitarlos despues.
-# (las cabeceras de X11/Xft las deja cabeceras.sh en /root/inc, sin paquetes -dev).
+# Paquetes de Alpine (armv7, v3.25) instalados en la tableta (minimo). La tableta NO lleva gcc/musl-dev/linux-headers:
+# todo se compila en la PC (pc/compilar-arm.sh). freetype y mupdf-libs los necesita el lector nativo (lector-c).
+# (las cabeceras de X11/Xft las deja cabeceras.sh en /root/inc, solo para el modo COMPILAR_EN_TABLETA=1, que exige reinstalar gcc/musl-dev/linux-headers).
 adwaita-icon-theme
 alsa-utils
 badwolf
@@ -12,7 +12,7 @@ earlyoom
 eudev
 eudev-libs
 font-dejavu
-gcc
+freetype
 gtk+3.0-lang
 htop
 icewm
@@ -20,9 +20,8 @@ iw
 less
 libfm-lang
 librsvg
-linux-headers
 mpv
-musl-dev
+mupdf-libs
 musl-utils
 nano
 pcmanfm

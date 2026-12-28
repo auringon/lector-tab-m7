@@ -19,6 +19,6 @@ Validar todo con capturas reales antes de dar nada por terminado.
 | 2 | Diseño visual nuevo (especificación + maquetas PNG en la PC) | agente de diseño | maquetas aprobadas por mí viéndolas |
 | 3 | Implementación del diseño en el lector nativo (lector-c) con pruebas en la PC | agente lector-c | capturas de PC iguales a la maqueta |
 | 4 | Despliegue de la interfaz nueva a la tableta, KOReader queda de respaldo | yo + agente | capturas reales correctas |
-| 5 | Limpieza: quitar del repo y de la tableta lo no usado (modo GPU, restos, paquetes) | agente de limpieza | revisar.sh OK, RAM/disco medidos |
+| 5 | Limpieza: quitar del repo y de la tableta lo no usado (modo GPU, restos, paquetes) | agente de limpieza (HECHA 28-12) | revisar.sh OK, RAM/disco medidos |
 | 6 | Seguridad: archivos de control a /run/tableta (0700) en una sola pasada | agente de seguridad | revisión sin avisos de /tmp |
 | 7 | Informe final y documentación (README, CONTINUAR, PLAN) | yo | todo publicado |

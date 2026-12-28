@@ -13,8 +13,8 @@ El kernel, `init` y los drivers (`/vendor`) son los de fábrica: el chip MT8321 
 | `tablet/escritorio/` | IceWM, PCManFM, teclado y la barra común |
 | `tablet/arranque/` | Servicio de arranque y limpieza de `/system` |
 | `simpleui.koplugin/` | Fork de SimpleUI 3.2.0 |
-| `gpu/` | Modo GPU con la Mali-400 (libhybris + cage): **descontinuado**, ver `gpu/LEEME.md`. No se instala en la tableta |
-| `pc/` | Desplegar, capturar pantalla y ejecutar órdenes por adb (variable `ADB`) |
+| `gpu/` | Archivo historico: notas del modo GPU descartado (`gpu/LEEME.md`, scripts borrados, siguen en git) y prueba del decodificador OMX (`gpu/omx/`). No se instala |
+| `pc/` | Compilar en la PC (`compilar-arm.sh`), desplegar, capturar pantalla y ejecutar órdenes por adb (variable `ADB`); las herramientas de PC estan en Rust (`pc/rs`) |
 
 ## Terminal y paquetes
 

@@ -4,7 +4,7 @@ Estado al 27-12-2026. La tableta ya tiene todo instalado; no hace falta reinstal
 
 ## Preparar la PC
 
-1. Instalar Git (con Git Bash), Python con Pillow (`pip install pillow`) y `adb` (Android platform-tools).
+1. Instalar Git, Rust (`cargo`, para las herramientas de `pc/rs`), `bwrap` y `qemu-user` (para `pc/compilar-arm.sh`) y `adb` (Android platform-tools). No hace falta Python.
 2. `git clone https://github.com/auringon/lector-tab-m7`
 3. Conectar la tableta por USB y correr `adb wait-for-device; adb root; adb devices`.
 
@@ -12,7 +12,7 @@ Si `adb` no está en el PATH: `export ADB=/ruta/a/adb`. En Git Bash, para usar `
 
 ## Trabajar
 
-Este repo pasa a ser la fuente. **No usar `traer.sh`**: copia desde una carpeta que sólo existe en la PC original y pisaría cambios nuevos.
+Este repo es la fuente (`traer.sh` se borró: copiaba desde una carpeta de la PC original y pisaba cambios).
 
 | Para | Orden |
 |---|---|
@@ -42,7 +42,7 @@ Este repo pasa a ser la fuente. **No usar `traer.sh`**: copia desde una carpeta 
 - Navegador: Badwolf (WebKitGTK). Se quitaron Firefox, YouTube (`yt`, yt-dlp), NetSurf y el modo GPU; ver README.
 - Seguridad del navegador: Badwolf corre como `navegador` (uid 1001, grupo `aid_inet`, `setpriv --nnp`), definido en `usuarios.sh` y lanzado en `ventana.sh`; sin sandbox de WebKit por el kernel 4.9.
 - Se quitaron también git, perl, neovim, nmap, zsh y demás herramientas de consola; queda lo que figura en `paquetes.txt`.
-- Compilacion (27-12-2026, tarde): TODO se compila en la PC (`pc/compilar-arm.sh`: rootfs Alpine armv7 + bwrap sin root + qemu-user; salida en `~/respaldos-tablet/build-arm/` con `SHA256SUMS` y `MANIFIESTO`). `pc/desplegar.sh` copia los binarios y `reinicia.sh` los instala sin invocar gcc; `COMPILAR_EN_TABLETA=1` mantiene el camino viejo (usa `tablet/cabeceras.sh`). `gcc`, `musl-dev` y `linux-headers` (~95 MB) ya no hacen falta en la tableta ni en `paquetes.txt`; siguen instalados solo porque `lector-c/probar.sh` aun compila alli. La tableta no lleva Python.
+- Compilacion (27-12-2026, tarde): TODO se compila en la PC (`pc/compilar-arm.sh`: rootfs Alpine armv7 + bwrap sin root + qemu-user; salida en `~/respaldos-tablet/build-arm/` con `SHA256SUMS` y `MANIFIESTO`). `pc/desplegar.sh` copia los binarios y `reinicia.sh` los instala sin invocar gcc; `COMPILAR_EN_TABLETA=1` mantiene el camino viejo (usa `tablet/cabeceras.sh`). `gcc`, `musl-dev` y `linux-headers` (~95 MB) ya no hacen falta en la tableta ni en `paquetes.txt`; se desinstalaron de la tableta el 28-12-2026 (fase 5). La tableta no lleva Python.
 - `/opt/glibc` **no** se puede borrar: es el cargador que usa el `luajit` de KOReader.
 
 ## Lo que no está en el repo
@@ -55,3 +55,9 @@ Lo que corre en la tableta pasa de scripts sh a un solo binario estatico `tablet
 Los scripts viejos quedan como respaldo (`tablet/respaldo/`, `sesion.sh`, `abrir-lector.sh`, `sonido.sh`, `musica-mpv.lua`, `red-evento.sh`) hasta probar un arranque en frio; `lector.sh`, `entrar.sh`, `red.sh` y `musica.sh` son atajos de 3 lineas que usan el binario y, si falta o falla antes de abrir la sesion, el script viejo.
 `arranque/lector-arranque.c` (reemplazo de `/system/bin/lector-arranque.sh`) esta escrito y compila, pero NO instalado: `instala-arranque-c.sh` / `revierte-arranque.sh`.
 Falta: `ventana.sh`/`abrir.sh`/`paquetes.sh` (otro frente) y probar un reinicio completo.
+
+## Limpieza (fase 5, 28-12-2026)
+
+- Repo: se borró el modo GPU (scripts, parches y pruebas de `gpu/`, quedan en git: ver `gpu/LEEME.md`, último commit que los contiene `19be123`), `traer.sh` y capturas viejas. Se conservan los atajos y los `tablet/respaldo/*-viejo.sh` hasta probar un arranque en frío con el binario `tableta`.
+- Tableta: `apk del gcc musl-dev linux-headers` (10 paquetes), `/usr/lib/firefox-esr` (resto de Firefox), locales salvo es/en, `/root/inc`. De 347 a 337 paquetes y ~148 MB libres (`/`: 6 627 488 → 6 476 132 KB usados). Respaldo de la lista: `~/respaldos-tablet/apk-antes-limpieza.txt` y `world-antes-limpieza`.
+- No se tocó: `/opt/glibc` (cargador del luajit de KOReader), mesa/llvm (los exigen xorg-server, mpv y webkit2gtk), DejaVu/Inter, `/root/libros` (5,3 GB de libros).

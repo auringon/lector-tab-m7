@@ -15,4 +15,4 @@ Ultimo commit que los contiene: `19be123` (recuperar un archivo: `git show 19be1
 - Para reactivarlo habria que reconstruir todo desde el historial.
 
 ## Lo que queda en esta carpeta
-`omx/`: prueba del decodificador de video OMX de MediaTek (ver `omx/LEEME.md`): decodifica H.264 solo hasta ~928x522; por eso no hay video.
+`omx/`: prueba del decodificador de video OMX de MediaTek (ver `omx/LEEME.md`; necesita el libhybris del historial): decodifica H.264 solo hasta ~928x522; por eso no hay video.

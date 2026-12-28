@@ -61,3 +61,12 @@ Falta: `ventana.sh`/`abrir.sh`/`paquetes.sh` (otro frente) y probar un reinicio 
 - Repo: se borró el modo GPU (scripts, parches y pruebas de `gpu/`, quedan en git: ver `gpu/LEEME.md`, último commit que los contiene `19be123`), `traer.sh` y capturas viejas. Se conservan los atajos y los `tablet/respaldo/*-viejo.sh` hasta probar un arranque en frío con el binario `tableta`.
 - Tableta: `apk del gcc musl-dev linux-headers` (10 paquetes), `/usr/lib/firefox-esr` (resto de Firefox), locales salvo es/en, `/root/inc`. De 347 a 337 paquetes y ~148 MB libres (`/`: 6 627 488 → 6 476 132 KB usados). Respaldo de la lista: `~/respaldos-tablet/apk-antes-limpieza.txt` y `world-antes-limpieza`.
 - No se tocó: `/opt/glibc` (cargador del luajit de KOReader), mesa/llvm (los exigen xorg-server, mpv y webkit2gtk), DejaVu/Inter, `/root/libros` (5,3 GB de libros).
+
+## Seguridad y control (28-12-2026)
+- Archivos de control entre procesos (pedido, abrir, ir, directo, pan, dormido, sonando, musica.*): `/run/tableta` (tmpfs propio, root 0700, noexec).
+  Lo monta `preparar()` (t_arranque.c) y lo verifica `dir_control()`; wpa/udhcpc siguen usando `/run` normal. Se despliegan juntos `tableta`, `botones`, `novt.so`, `barra`, `lector-c`.
+- /dev del chroot: solo null/zero/full/random/urandom/tty/ptmx son 0666; fb0, input, snd, rtc0, mtk_disp_mgr 0600 root (sin mali/ion).
+- doas: `permit persist :wheel as root` (pide clave). La clave de emax NO esta en el repo: `~/respaldos-tablet/emax-clave-tableta.txt` (PC, modo 600). Acceso root de emergencia: `adb root`/`adb shell`.
+- earlyoom `-m 8,4 -s 100,100` prefiere solo badwolf/WebKit; `/tmp` del chroot tmpfs 128 MiB nosuid,nodev.
+- Sesion (t_sesion.c): rota logs >256 KiB cada 30 s, relanza earlyoom; si mueren Xorg o botones la sesion termina como "falla" (lo relanza lector-arranque).
+- `/root/.usar-lector-c` activa lector-c (sin la marca arranca KOReader). Marcas de tiempo `T <ms> etapa ram=` en /data/linux/lector.txt.

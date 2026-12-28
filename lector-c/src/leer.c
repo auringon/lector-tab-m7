@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <time.h>
 
 #define ST 38          /* franja de arriba */
@@ -44,7 +45,10 @@ static void ir_pag(int n) {
     pag = n; pintar_pagina(); guardar(0); redibujar();
 }
 
-void abrir_libro(const char *r) {
+void abrir_libro(const char *r0) {
+    char rr[PATH_MAX], r[600];
+    if (!realpath(r0, rr) || strncmp(rr, "/root/libros/", 13)) { ui_mensaje("Ruta de libro no permitida"); return; }
+    snprintf(r, sizeof r, "%s", rr);
     ui_ocupado("Abriendo...");
     Reg *g = est_buscar(r);
     int e = g && g->em >= 12 && !g->importado ? g->em : aj.em;

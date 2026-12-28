@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/ipc.h>
 #include <sys/shm.h>
 #include <sys/wait.h>
@@ -181,21 +183,39 @@ void barra_despl(Despl *d, int y0, int alto) {
 }
 
 /* ---------- acciones ---------- */
+int ctl_escribir(const char *ruta, const char *texto) {
+    unlink(ruta);
+    int f = open(ruta, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (f < 0) return -1;
+    int n = (int)strlen(texto), r = write(f, texto, n) == n ? 0 : -1;
+    close(f); return r;
+}
+int ctl_leer(const char *ruta, char *buf, int n) {
+    int f = open(ruta, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+    if (f < 0) return -1;
+    struct stat st;
+    if (fstat(f, &st) || !S_ISREG(st.st_mode) || st.st_uid != 0) { close(f); return -1; }
+    int k = (int)read(f, buf, n - 1); close(f);
+    if (k < 0) return -1;
+    buf[k] = 0; buf[strcspn(buf, "\r\n")] = 0;
+    unlink(ruta);
+    return k;
+}
 void abrir_ruta_externa(const char *que) {
     char c[100]; snprintf(c, sizeof c, "sh /root/ventana.sh %s > /root/ventana.txt 2>&1", que);
     ui_correr(c);
-    FILE *f = fopen("/tmp/abrir", "r");
-    if (f) { char r[700]; if (fgets(r, sizeof r, f)) { r[strcspn(r, "\r\n")] = 0; fclose(f); remove("/tmp/abrir"); abrir_libro(r); return; } fclose(f); }
-    f = fopen("/tmp/ir", "r"); /* la barra de esas ventanas manda a una de las pantallas */
-    if (f) {
-        char d[40] = ""; if (!fgets(d, sizeof d, f)) d[0] = 0; fclose(f); remove("/tmp/ir");
+    char r[700];
+    if (ctl_leer(RUTA_CONTROL("abrir"), r, sizeof r) > 0) { abrir_libro(r); return; }
+    char d[40];
+    if (ctl_leer(RUTA_CONTROL("ir"), d, sizeof d) > 0) { /* la barra de esas ventanas manda a una de las pantallas */
         if (!strncmp(d, "home", 4) && d[4] != 's') ir(&P_bib);
         else if (!strncmp(d, "history", 7)) ir(&P_hist);
         else if (!strncmp(d, "homescreen", 10)) ir(&P_inicio);
     }
 }
 void apagar(const char *orden) {
-    FILE *f = fopen("/tmp/pedido", "w"); if (f) { fprintf(f, "%s\n", orden); fclose(f); }
+    char t[40]; snprintf(t, sizeof t, "%s\n", orden);
+    ctl_escribir(RUTA_CONTROL("pedido"), t);
     ui_salir(0);
 }
 

@@ -67,7 +67,7 @@ static u32 utf8(const char **p) {
 }
 
 int g_ancho_n(Fuente *f, const char *s, int n) {
-    int w = 0; const char *e = s + n;
+    int w = 0; if (n > (int)strlen(s)) n = (int)strlen(s); const char *e = s + n;
     while (*s && s < e) w += glifo(f, utf8(&s))->av;
     return w;
 }

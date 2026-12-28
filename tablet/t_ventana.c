@@ -56,13 +56,13 @@ static void navegador(void) {
   pid_t h = fork();
   if (h == 0) { a_archivo("/dev/null"); execvp(x[0], x); _exit(127); }
   if (h > 0) waitpid(h, NULL, 0);
-  char *r[] = { "rm", "-rf", "/home/navegador/.run", NULL };
-  lanzar(r, 1);
-  mkdir("/home/navegador/.run", 0700);
-  if (chown("/home/navegador/.run", UID_NAV, UID_NAV)) _exit(1);
   a_archivo("/root/navegador.txt");
   if (initgroups("navegador", UID_NAV) || setgid(UID_NAV) || setuid(UID_NAV)) { perror("setuid"); _exit(1); }
-  prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+  if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)) _exit(1);
+  /* desde aqui todo corre sin privilegios: nada de root dentro de un directorio que controla el usuario navegador */
+  char *r[] = { "rm", "-rf", "/home/navegador/.run", NULL };
+  lanzar(r, 1);
+  if (mkdir("/home/navegador/.run", 0700)) { perror("mkdir .run"); _exit(1); }
   clearenv();
   setenv("PATH", "/usr/bin:/bin", 1); setenv("HOME", "/home/navegador", 1); setenv("USER", "navegador", 1); setenv("DISPLAY", ":0", 1);
   setenv("XDG_RUNTIME_DIR", "/home/navegador/.run", 1); setenv("GSETTINGS_BACKEND", "memory", 1); setenv("LANG", "es_ES.UTF-8", 1);
@@ -97,6 +97,10 @@ int cmd_ventana(int argc, char **argv) {
   int st;
   while (waitpid(p, &st, 0) < 0 && errno == EINTR) ;
   if (b > 0) kill(b, SIGTERM);
+  if (!strcmp(que, "navegador")) { /* cierra el acceso a X del usuario navegador y termina lo que haya dejado */
+    char *q[] = { "pkill", "-KILL", "-u", "navegador", NULL }; lanzar(q, 1);
+    char *x[] = { "xhost", "-si:localuser:navegador", NULL }; lanzar(x, 1);
+  }
   int k = pid_de("svkbd-mobile-intl");
   if (k > 0) kill(k, SIGTERM);
   return 0;

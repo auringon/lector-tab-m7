@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -68,9 +69,10 @@ static void leer(void) {
         Red r; memset(&r, 0, sizeof r); hexdec(t[4], r.ssid, sizeof r.ssid); r.dbm = atoi(t[2]); snprintf(r.marcas, sizeof r.marcas, "%s", t[3]);
         if (!r.ssid[0] || r.ssid[0] < 32 || !strncmp(r.ssid, "NVRAM WARNING", 13)) continue;
         r.clave = strstr(r.marcas, "WPA") || strstr(r.marcas, "RSN") || strstr(r.marcas, "SAE") || strstr(r.marcas, "WEP");
-        r.id = -1; for (int i = 0; i < ng; i++) if (!strcmp(ids[i][1], r.ssid)) { r.guardada = 1; r.id = atoi(ids[i][0]); }
+        r.id = -1; if (r.clave) for (int i = 0; i < ng; i++) if (!strcmp(ids[i][1], r.ssid)) { r.guardada = 1; r.id = atoi(ids[i][0]); }
         r.conectada = !strcmp(fase, "COMPLETED") && !strcmp(r.ssid, essid);
-        int dup = -1; for (int i = 0; i < nredes; i++) if (!strcmp(redes[i].ssid, r.ssid)) dup = i;
+        int dup = -1; /* misma red = mismo SSID y mismo tipo de seguridad: una abierta nunca reemplaza a una protegida */
+        for (int i = 0; i < nredes; i++) if (!strcmp(redes[i].ssid, r.ssid) && redes[i].clave == r.clave) dup = i;
         if (dup >= 0) { if (redes[dup].dbm < r.dbm) redes[dup] = r; continue; }
         if (nredes < 40) redes[nredes++] = r;
     }
@@ -100,6 +102,7 @@ static Red elegida;
 static void clave_ok(const char *c) { if (strlen(c) < 8 || strlen(c) > 63) { aviso_w("La clave tiene entre 8 y 63 caracteres"); return; } conectar(&elegida, c); }
 static void olvidar_si(void) { char o[60], b[100]; snprintf(o, sizeof o, "REMOVE_NETWORK %d", elegida.id); wpa(o, b, sizeof b); wpa("SAVE_CONFIG", b, sizeof b); leer(); }
 static void conectar_guardada(void) { conectar(&elegida, NULL); }
+static void conectar_abierta(void) { conectar(&elegida, NULL); }
 
 static void alternar(void) {
     char c[80]; snprintf(c, sizeof c, "if [ -x /root/tableta ]; then /root/tableta red %s; else sh /root/red.sh %s; fi > /root/red.txt 2>&1 &", encendido ? "no" : "si", encendido ? "no" : "si");
@@ -146,7 +149,11 @@ static void w_tocar(int x, int y) {
     } else if (strstr(r->marcas, "WEP") || (strstr(r->marcas, "EAP") && !strstr(r->marcas, "PSK"))) aviso_w("Ese tipo de red no está soportado");
     else if (strstr(r->marcas, "SAE") && !strstr(r->marcas, "PSK")) aviso_w("Esa red exige WPA3 y la tablet no lo soporta");
     else if (r->clave) { char t[120]; snprintf(t, sizeof t, "Clave de %s", r->ssid); teclado_abrir(t, "", 1, clave_ok, NULL); }
-    else conectar(r, NULL);
+    else {
+        int gemela = 0; for (int k = 0; k < nredes; k++) if (redes[k].clave && !strcmp(redes[k].ssid, r->ssid)) gemela = 1;
+        ui_confirmar(gemela ? "ATENCIÓN: hay una red protegida con este mismo nombre y esta es ABIERTA: podría ser una red falsa. ¿Conectar igual?"
+                            : "Red abierta, sin clave: lo que envíes puede ser visto por otros. ¿Conectar?", gemela ? "Conectar igual" : "Conectar", conectar_abierta);
+    }
 }
 static void w_arr(int x, int y, int dx, int dy, int fase_) { (void)x; (void)y; (void)dx; despl_arrastrar(&desp, dy, fase_); }
 static void w_reloj(void) {
@@ -158,7 +165,7 @@ static void w_reloj(void) {
         if (en_intento) {
             n_intento++;
             if (!strcmp(fase, "COMPLETED") && !strcmp(essid, intento.ssid) && (ip[0] || n_intento > 10)) {
-                en_intento = 0; wpa("ENABLE_NETWORK all", b, sizeof b); wpa("SAVE_CONFIG", b, sizeof b);
+                en_intento = 0; wpa("ENABLE_NETWORK all", b, sizeof b); if (intento.clave) wpa("SAVE_CONFIG", b, sizeof b); /* las redes abiertas no se guardan */
                 if (!ip[0]) aviso_w("Conectó, pero el router no dio dirección");
             } else if (n_intento > 14) {
                 en_intento = 0; char o[60]; if (intento_nueva) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", intento.id); wpa(o, b, sizeof b); }

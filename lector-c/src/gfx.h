@@ -3,6 +3,7 @@
 #define GFX_H
 #include <stdint.h>
 #include <stddef.h>
+#include <sys/time.h>
 typedef uint32_t u32;
 #define AN 600
 #define AL 1024

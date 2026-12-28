@@ -1,5 +1,5 @@
 -- Corre dentro de mpv: enciende el ampli, avisa que suena y guarda por donde va, este o no abierta la pantalla de Musica.
-local FLAG, EST = "/tmp/sonando", "/root/.musica-estado"
+local FLAG, EST = "/run/tableta/sonando", "/root/.musica-estado"
 local suena, espera, saltar, azar = false, nil, nil, "0"
 local destino
 -- Posiciones por archivo (ruta, tamano, mtime, segundos, duracion): sobreviven a reinicios (/root persiste).
@@ -99,17 +99,17 @@ mp.register_event("end-file", function(e)
 end)
 mp.register_event("shutdown", function() guardar_pos(); guardar(); sonido(false) end)
 
--- tocar <numero desde 0> <segundos> <azar 0|1>: carga /tmp/musica.m3u y arranca ahi
+-- tocar <numero desde 0> <segundos> <azar 0|1>: carga /run/tableta/musica.m3u y arranca ahi
 mp.register_script_message("tocar", function(n, pos, a)
     azar = a or "0"
     saltar = tonumber(pos) or 0
     destino = nil
-    local i, f = 0, io.open("/tmp/musica.m3u", "r")
+    local i, f = 0, io.open("/run/tableta/musica.m3u", "r")
     if f then
         for l in f:lines() do if i == (tonumber(n) or 0) then destino = l break end i = i + 1 end
         f:close()
     end
-    mp.commandv("loadlist", "/tmp/musica.m3u", "replace")
+    mp.commandv("loadlist", "/run/tableta/musica.m3u", "replace")
     mp.set_property_number("playlist-pos", tonumber(n) or 0)
     mp.set_property_bool("pause", false)
 end)

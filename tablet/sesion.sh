@@ -2,8 +2,8 @@
 # Dentro de Alpine: Xorg + botones + KOReader como inicio. Las demas ventanas se abren desde el (ventana.sh)
 hostname tableta; cd /root; export TZ='<-03>3' LANG=es_ES.UTF-8 XDG_RUNTIME_DIR=/tmp/run
 mkdir -p -m 700 $XDG_RUNTIME_DIR
-rm -f /tmp/pedido /tmp/directo /tmp/.X0-lock /tmp/.X11-unix/X0 /dev/input/tactil
-rm -f /tmp/pan; mkfifo /tmp/pan
+rm -f /run/tableta/pedido /run/tableta/directo /tmp/.X0-lock /tmp/.X11-unix/X0 /dev/input/tactil
+rm -f /run/tableta/pan; mkfifo /run/tableta/pan
 sh /root/musica.sh stop
 # con 1 GB, matar el navegador/mpv a tiempo antes de que el sistema se congele
 pidof earlyoom > /dev/null || earlyoom -m 6 -s 30 -r 0 --prefer '(badwolf|WebKit|mpv|xterm)' --avoid '(luajit|Xorg|cage|icewm)' > /root/earlyoom.txt 2>&1 &
@@ -24,9 +24,9 @@ fallas=0; res=falla
 while [ $fallas -lt 3 ]; do
   t0=$(date +%s)
   sh /root/abrir-lector.sh & K=$!
-  while kill -0 $K 2>/dev/null && kill -0 $X 2>/dev/null && [ ! -f /tmp/pedido ]; do sleep 1; done
-  if [ -f /tmp/pedido ]; then
-    res=$(cat /tmp/pedido); L=$(pidof luajit); [ -n "$L" ] && kill -TERM $L && sleep 2; break
+  while kill -0 $K 2>/dev/null && kill -0 $X 2>/dev/null && [ ! -f /run/tableta/pedido ]; do sleep 1; done
+  if [ -f /run/tableta/pedido ]; then
+    res=$(cat /run/tableta/pedido); L=$(pidof luajit); [ -n "$L" ] && kill -TERM $L && sleep 2; break
   fi
   kill -0 $X 2>/dev/null || break
   if [ $(( $(date +%s) - t0 )) -lt 20 ]; then fallas=$((fallas+1)); else fallas=0; fi

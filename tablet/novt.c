@@ -16,7 +16,7 @@
 #include <sys/mman.h>
 #include <sys/sysmacros.h>
 // El panel solo muestra lo dibujado al recibir FBIOPAN_DISPLAY, que espera ~17 ms: lo pide un hilo aparte.
-// Con /tmp/directo (KOReader al frente) KOReader dibuja en la pantalla y escribe un byte en /tmp/pan.
+// Con /run/tableta/directo (KOReader al frente) KOReader dibuja en la pantalla y escribe un byte en /run/tableta/pan.
 // Sin esa bandera (escritorio) el hilo copia las filas que cambiaron de la memoria de Xorg a la pantalla.
 enum { PASO=2432, ANCHO=2400, ALTO=1024 };
 static char *volatile xmem; static int cano=-1;
@@ -30,9 +30,9 @@ static void *hilo_pan(void *x){
   int f=open("/dev/fb0",O_RDWR|O_CLOEXEC), n, todo=1; if(f<0) return 0;
   char *fb=rmm(0,PASO*ALTO,PROT_READ|PROT_WRITE,MAP_SHARED,f,0);
   while((n=read(cano,b,sizeof b))>0){ // junta los pedidos acumulados en uno
-    if(!access("/tmp/dormido",F_OK)) continue;
+    if(!access("/run/tableta/dormido",F_OK)) continue;
     int pan=0;
-    if(!access("/tmp/directo",F_OK)) { todo=1; pan=memchr(b,'x',n)!=0; }
+    if(!access("/run/tableta/directo",F_OK)) { todo=1; pan=memchr(b,'x',n)!=0; }
     else if(xmem&&fb!=MAP_FAILED){
       for(int i=0;i<ALTO;i++){ char *o=xmem+i*PASO, *a=ant+i*ANCHO;
         if(todo||memcmp(a,o,ANCHO)){ memcpy(a,o,ANCHO); gris(fb+i*PASO,a); pan=1; } }
@@ -40,7 +40,7 @@ static void *hilo_pan(void *x){
     if(pan&&!rio(f,FBIOGET_VSCREENINFO,&v)) rio(f,FBIOPAN_DISPLAY,&v); }
   return 0; }
 static void arrancar(void){
-  mkfifo("/tmp/pan",0666); cano=open("/tmp/pan",O_RDWR|O_CLOEXEC);
+  mkfifo("/run/tableta/pan",0600); cano=open("/run/tableta/pan",O_RDWR|O_CLOEXEC);
   pthread_t t; sigset_t s,o; sigfillset(&s); sigdelset(&s,SIGSEGV); sigdelset(&s,SIGBUS); sigdelset(&s,SIGABRT); pthread_sigmask(SIG_BLOCK,&s,&o);
   pthread_create(&t,0,hilo_pan,0); pthread_sigmask(SIG_SETMASK,&o,0); }
 // Xorg solo atiende tactil y teclas: su "pantalla" es memoria comun, para que no tape lo de KOReader
@@ -55,7 +55,7 @@ int munmap(void *p,size_t n){ static int (*r)(void*,size_t); if(!r) r=dlsym(RTLD
 int epoll_wait(int e,struct epoll_event*ev,int n,int t){
   static int (*r)(int,struct epoll_event*,int,int); static int listo; if(!r) r=dlsym(RTLD_NEXT,"epoll_wait");
   if(!listo){ listo=1; arrancar(); }
-  if(t&&cano>=0&&access("/tmp/directo",F_OK)) (void)!write(cano,"e",1); // Xorg por descansar: puede haber dibujo nuevo
+  if(t&&cano>=0&&access("/run/tableta/directo",F_OK)) (void)!write(cano,"e",1); // Xorg por descansar: puede haber dibujo nuevo
   return r(e,ev,n,t); }
 int open(const char *p,int fl,...){
   static int (*r)(const char*,int,...); if(!r) r=dlsym(RTLD_NEXT,"open");

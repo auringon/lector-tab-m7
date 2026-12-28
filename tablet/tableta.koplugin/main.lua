@@ -63,27 +63,27 @@ end
 -- Muestra otra ventana encima y espera a que se cierre; mientras tanto KOReader no dibuja.
 local function fuera(cual, despues)
     UIManager:nextTick(function()
-        os.remove("/tmp/directo")
-        os.remove("/tmp/ir")
-        os.execute("printf x > /tmp/pan; sh /root/ventana.sh " .. cual .. " > /root/ventana.txt 2>&1")
-        local f = io.open("/tmp/directo", "w")
+        os.remove("/run/tableta/directo")
+        os.remove("/run/tableta/ir")
+        os.execute("printf x > /run/tableta/pan; sh /root/ventana.sh " .. cual .. " > /root/ventana.txt 2>&1")
+        local f = io.open("/run/tableta/directo", "w")
         if f then f:close() end
         UIManager:setDirty("all", "full")
         if despues then try(despues) end
-        local elegido = io.open("/tmp/abrir")
+        local elegido = io.open("/run/tableta/abrir")
         if elegido then
             local ruta = elegido:read("*a")
             elegido:close()
-            os.remove("/tmp/abrir")
+            os.remove("/run/tableta/abrir")
             try(function() require("apps/reader/readerui"):showReader(ruta) end)
             return
         end
         -- la barra de abajo de esas ventanas es la misma del inicio: seguir al destino tocado
-        local ir = io.open("/tmp/ir")
+        local ir = io.open("/run/tableta/ir")
         if ir then
             local destino = ir:read("*l")
             ir:close()
-            os.remove("/tmp/ir")
+            os.remove("/run/tableta/ir")
             try(function()
                 local ui = require("apps/reader/readerui").instance or require("apps/filemanager/filemanager").instance
                 if destino == "apagar" then return ui.tableta:showPowerMenu() end
@@ -190,7 +190,7 @@ end
 local function requestPower(command)
     Device:saveSettings()
     UIManager:flushSettings()
-    local file = assert(io.open("/tmp/pedido", "w"))
+    local file = assert(io.open("/run/tableta/pedido", "w"))
     local written, write_error = file:write(command, "\n")
     local closed, close_error = file:close()
     assert(written, write_error)

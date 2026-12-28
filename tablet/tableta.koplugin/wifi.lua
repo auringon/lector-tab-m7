@@ -32,7 +32,7 @@ end
 
 -- Manda una orden y devuelve la respuesta, o nil si la red esta apagada.
 local function wpa(orden)
-    local propio = "/tmp/tableta-wifi"
+    local propio = "/run/tableta/tableta-wifi"
     os.remove(propio)
     local s = C.tab_socket(1, 2, 0)
     if s < 0 then return nil end

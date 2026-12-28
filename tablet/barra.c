@@ -58,7 +58,7 @@ static void dibujar(void) {
 static void lanzar(char *const argv[]) { if (fork() == 0) { setsid(); execvp(argv[0], argv); _exit(1); } }
 
 static void salir(const char *destino) { /* el lector lo lee al cerrarse la ventana y va a esa pantalla */
-    unlink("/tmp/ir"); int fd = open("/tmp/ir", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600); if (fd >= 0) { (void)!write(fd, destino, strlen(destino)); close(fd); }
+    unlink("/run/tableta/ir"); int fd = open("/run/tableta/ir", O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600); if (fd >= 0) { (void)!write(fd, destino, strlen(destino)); close(fd); }
     if (!strcmp(clase, "pcmanfm")) { kill(pid, SIGTERM); return; }
     char *a[] = { "xdotool", "search", "--onlyvisible", "--class", (char *)clase, "windowquit", "%@", NULL };
     lanzar(a); matar_en = time(NULL) + 3;

@@ -22,6 +22,8 @@ int es_montado(const char *punto);
 void dormir_ms(long ms);
 long uptime_ms(void);
 void marca(const char *etiqueta);                       /* "T <ms> <etiqueta> ram=..." a la salida estandar */
+int dir_control(const char *ruta);                      /* mkdir 0700 root + comprobacion */
+#define CONTROL "/run/tableta"                         /* archivos de control entre procesos (tmpfs, root 0700) */
 int lanzar(char *const argv[], int esperar);              /* fork+exec; devuelve estado o pid */
 int pid_de(const char *nombre);                           /* como pidof */
 int ejecutar_chroot(const char *raiz, const char *cmd);   /* chroot + sh -c; no vuelve si ok */

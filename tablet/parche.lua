@@ -26,7 +26,7 @@ local Tableta = Device:extend{
     hasWifiToggle = yes, -- KO_TABLETA_2
 }
 local function pedir(q)
-    local f = io.open("/tmp/pedido", "w")
+    local f = io.open("/run/tableta/pedido", "w")
     if f then f:write(q, "\n"); f:close() end
 end
 function Tableta:powerOff() pedir("apagar") end
@@ -115,7 +115,7 @@ if os.getenv("KO_TABLETA") then
     local fd = C.open("/dev/fb0", bit.bor(C.O_RDWR, C.O_CLOEXEC))
     local m = C.mmap(nil, 2432 * 1024, bit.bor(C.PROT_READ, C.PROT_WRITE), C.MAP_SHARED, fd, 0)
     if fd >= 0 and tonumber(ffi.cast("intptr_t", m)) ~= -1 then pantalla = ffi.cast("uint8_t*", m) end
-    aviso = C.open("/tmp/pan", bit.bor(C.O_RDWR, C.O_CLOEXEC, C.O_NONBLOCK))
+    aviso = C.open("/run/tableta/pan", bit.bor(C.O_RDWR, C.O_CLOEXEC, C.O_NONBLOCK))
 end
 
 function framebuffer:_render(bb, x, y, w, h)

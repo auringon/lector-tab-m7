@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -43,6 +44,14 @@ long uptime_ms(void) {
 }
 
 /* marca de tiempo para medir el arranque: "T <ms desde el arranque> <etiqueta> ram=<usada MiB>" */
+/* crea (si falta) el directorio de control, root 0700; devuelve 0 si queda bien. Rechaza enlaces o duenos ajenos */
+int dir_control(const char *ruta) {
+  struct stat st;
+  if (mkdir(ruta, 0700) < 0 && errno != EEXIST) return -1;
+  if (lstat(ruta, &st) < 0 || !S_ISDIR(st.st_mode) || st.st_uid != 0) return -1;
+  return chmod(ruta, 0700);
+}
+
 void marca(const char *etiqueta) {
   long total = 0, disp = 0, libre = 0, bufs = 0, cache = 0;
   FILE *f = fopen("/proc/meminfo", "r");

@@ -15,7 +15,7 @@ cp $N/escritorio/gtk-3.0/* $H/.config/gtk-3.0/; cp $N/escritorio/pcmanfm/pcmanfm
 cp -r $N/tableta.koplugin $N/simpleui.koplugin alpine/opt/koreader/lib/koreader/plugins/
 mkdir -p alpine/usr/share/fonts/inter; cp $N/simpleui.koplugin/fonts/inter/Inter_18pt-Regular.ttf $N/simpleui.koplugin/fonts/inter/Inter_18pt-Bold.ttf alpine/opt/koreader/lib/koreader/fonts/nerdfonts/symbols.ttf alpine/usr/share/fonts/inter/; sh entrar.sh fc-cache # misma letra e iconos en todas las pantallas
 mkdir -p $H/.config/koreader/patches; cp $N/patches/2-libros.lua $H/.config/koreader/patches/
-[ -e alpine/dev/mtk_disp_mgr ] || mknod -m 666 alpine/dev/mtk_disp_mgr c 235 0
+[ -e alpine/dev/mtk_disp_mgr ] || mknod -m 600 alpine/dev/mtk_disp_mgr c 235 0
 # Binarios compilados en la PC (pc/compilar-arm.sh) y copiados a $N/bin por pc/desplegar.sh: aqui NO se invoca gcc.
 # Modo de respaldo: con $N/COMPILAR_EN_TABLETA (desplegar.sh con COMPILAR_EN_TABLETA=1) se compila aqui como antes.
 LUA='/opt/koreader/lib/koreader/luajit parche.lua && /opt/koreader/lib/koreader/luajit -e "assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/main.lua\")) for _, f in ipairs{ \"piezas\", \"wifi\", \"musica\", \"paquetes\" } do assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/\" .. f .. \".lua\")) end"'
@@ -32,6 +32,6 @@ fi || { echo 'binarios faltantes o corruptos (o chequeo lua fallido): se relanza
 for q in luajit icewm pcmanfm badwolf svkbd-mobile-intl; do p=$(pidof $q) && kill $p; done; p=$(pidof barra) && kill $p; sleep 1; kill $(pidof botones) $(pidof Xorg); sleep 1
 mv $H/tableta.new $H/tableta; mv $H/botones.new $H/botones; mv $H/barra.new $H/barra; mv $H/novt.new $H/novt.so
 setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null &
-i=0; while [ $i -lt 40 ] && ! { pidof luajit && [ -e alpine/tmp/pan ]; } > /dev/null; do sleep 1; i=$((i+1)); done; sleep 6; echo "lector: $i s"
+i=0; while [ $i -lt 40 ] && ! { pidof luajit && [ -e alpine/run/tableta/pan ]; } > /dev/null; do sleep 1; i=$((i+1)); done; sleep 6; echo "lector: $i s"
 ps -A -o RSS,NAME | grep -E 'Xorg|luajit|icewm|pcmanfm|botones|wpa|udhcpc'
 cat $H/red.txt $H/papel.txt $H/preajustes.txt $H/icewm.txt $H/xorg.out $H/ko.txt | tail -30

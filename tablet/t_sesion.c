@@ -20,7 +20,7 @@ static int estado_kk;
 static pid_t lanzar_en(char *const argv[], const char *salida) {
   pid_t p = fork();
   if (p != 0) return p;
-  int fd = open(salida ? salida : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+  int fd = open(salida ? salida : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0600); /* O_APPEND: rotar_logs puede truncar sin dejar huecos */
   if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
   int n = open("/dev/null", O_RDONLY);
   if (n >= 0) { dup2(n, 0); if (n > 2) close(n); }
@@ -33,13 +33,26 @@ static void esperar_listo(const char *ruta, int veces, int ms) {
 }
 
 static void aviso_pan(void) {
-  int f = open("/tmp/pan", O_RDWR | O_NONBLOCK);
+  int f = open("/run/tableta/pan", O_RDWR | O_NONBLOCK);
   if (f >= 0) { if (write(f, "x", 1) < 0) ; close(f); }
 }
 
 /* abrir-lector.sh: logo en pantalla y KOReader al frente (dibuja directo en la pantalla) */
 static pid_t abrir_lector(void) {
-  close(open("/tmp/directo", O_CREAT | O_WRONLY, 0666));
+  if (access("/root/.usar-lector-c", F_OK) == 0 && access("/root/lector-c/lector-c", X_OK) == 0) {
+    /* lector nativo: es un cliente X normal (Xorg + novt copian a la pantalla), no usa el modo directo */
+    unlink("/run/tableta/directo");
+    aviso_pan();
+    pid_t p = fork();
+    if (p != 0) return p;
+    unsetenv("LD_PRELOAD");
+    if (chdir("/root") < 0) _exit(127);
+    int fd = open("/root/lector-c.txt", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0600);
+    if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
+    execl("/root/lector-c/lector-c", "lector-c", (char *)NULL);
+    _exit(127);
+  }
+  close(open("/run/tableta/directo", O_CREAT | O_WRONLY, 0600));
   dormir_ms(50);
   int r = open("/root/abriendo.raw", O_RDONLY), f = open("/dev/fb0", O_WRONLY);
   if (r >= 0 && f >= 0) {
@@ -56,10 +69,42 @@ static pid_t abrir_lector(void) {
   setenv("SDL_RENDER_DRIVER", "software", 1); setenv("KO_TABLETA", "1", 1);
   setenv("LC_ALL", "en_US.UTF-8", 1); setenv("KO_MULTIUSER", "1", 1);
   if (chdir("/opt/koreader/lib/koreader") < 0) _exit(127);
-  int fd = open("/root/ko.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+  int fd = open("/root/ko.txt", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0600);
   if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
   execl("./reader.lua", "reader.lua", (char *)NULL);
   _exit(127);
+}
+
+/* con 1 GB, matar el navegador a tiempo antes de que el sistema se congele. Avisa a 8 % de RAM libre y mata a 4 %; el swap
+ * (zram) no cuenta (-s 100). Solo se prefiere al navegador: mpv, xterm y el lector no se sacrifican antes que el navegador */
+static void lanzar_earlyoom(void) {
+  char *a[] = { "earlyoom", "-m", "8,4", "-s", "100,100", "-r", "0", "--prefer", "^(badwolf|WebKit.*)$",
+                "--avoid", "^(luajit|lector-c|Xorg|icewm|botones|tableta|mpv|wpa_supplicant|udhcpc|adbd|healthd)$", NULL };
+  lanzar_en(a, "/root/earlyoom.txt");
+}
+
+/* Rotacion de logs: si pasan de 256 KiB se guarda una copia en <log>.1 y el original se vacia (los procesos escriben con
+ * O_APPEND y siguen sin huecos). Tambien baja el tamano maximo del .1 a 256 KiB. */
+#define LOG_MAX (256 * 1024)
+static void rotar_logs(void) {
+  static const char *logs[] = { "/root/botones.txt", "/root/ko.txt", "/root/lector-c.txt", "/root/xorg.out", "/root/icewm.txt",
+    "/root/red.txt", "/root/earlyoom.txt", "/root/papel.txt", "/run/tableta/musica.err", "/run/tableta/musica-demonio.err", NULL };
+  static char b[65536];
+  for (int i = 0; logs[i]; i++) {
+    struct stat st;
+    if (stat(logs[i], &st) < 0 || st.st_size <= LOG_MAX) continue;
+    char d[300];
+    snprintf(d, sizeof d, "%s.1", logs[i]);
+    int o = open(logs[i], O_RDONLY), n = open(d, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (o >= 0 && n >= 0) {
+      ssize_t k;
+      lseek(o, st.st_size - LOG_MAX, SEEK_SET); /* solo la cola */
+      while ((k = read(o, b, sizeof b)) > 0) if (write(n, b, k) != k) break;
+      if (truncate(logs[i], 0)) perror("truncate");
+    }
+    if (o >= 0) close(o);
+    if (n >= 0) close(n);
+  }
 }
 
 static void lanzar_icewm(void) {
@@ -80,19 +125,13 @@ int cmd_sesion(int argc, char **argv) {
   if (chdir("/root") < 0) perror("chdir");
   setenv("TZ", "<-03>3", 1); setenv("LANG", "es_ES.UTF-8", 1); setenv("XDG_RUNTIME_DIR", "/tmp/run", 1);
   mkdir("/tmp/run", 0700);
-  unlink("/tmp/pedido"); unlink("/tmp/directo"); unlink("/tmp/.X0-lock"); unlink("/tmp/.X11-unix/X0");
-  unlink("/dev/input/tactil"); unlink("/tmp/pan");
-  mkfifo("/tmp/pan", 0666);
+  if (dir_control(CONTROL)) { perror("/run/tableta"); return 1; }
+  unlink("/run/tableta/pedido"); unlink("/run/tableta/directo"); unlink("/tmp/.X0-lock"); unlink("/tmp/.X11-unix/X0");
+  unlink("/dev/input/tactil"); unlink("/run/tableta/pan");
+  mkfifo("/run/tableta/pan", 0600);
   { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
-  /* con 1 GB, matar el navegador/mpv a tiempo antes de que el sistema se congele */
   { int viejo = pid_de("earlyoom"); if (viejo) { kill(viejo, SIGTERM); dormir_ms(100); } } /* relanzar con los umbrales actuales */
-  {
-    /* avisa a 8 % de RAM libre y mata a 4 %; el swap (zram) no cuenta (-s 100). Solo se prefiere al navegador: mpv,
-       xterm y el lector no se sacrifican antes que el navegador */
-    char *a[] = { "earlyoom", "-m", "8,4", "-s", "100,100", "-r", "0", "--prefer", "^(badwolf|WebKit.*)$",
-                  "--avoid", "^(luajit|lector-c|Xorg|icewm|botones|tableta|mpv|wpa_supplicant|udhcpc|adbd|healthd)$", NULL };
-    lanzar_en(a, "/root/earlyoom.txt");
-  }
+  lanzar_earlyoom();
   { char *a[] = { "/root/papel", NULL }; pid_t p = lanzar_en(a, "/root/papel.txt"); waitpid(p, NULL, 0); } /* tono papel */
   { FILE *f = fopen("/root/.brillo", "r"); char b[32];
     if (f) { if (fgets(b, sizeof b, f) && b[0] > ' ') escribir("/sys/class/leds/lcd-backlight/brightness", b); fclose(f); } }
@@ -122,9 +161,10 @@ int cmd_sesion(int argc, char **argv) {
   sigprocmask(SIG_BLOCK, &m, NULL);
   int sf = signalfd(-1, &m, SFD_CLOEXEC);
   int in = inotify_init1(IN_CLOEXEC);
-  inotify_add_watch(in, "/tmp", IN_CLOSE_WRITE | IN_MOVED_TO);
+  inotify_add_watch(in, CONTROL, IN_CLOSE_WRITE | IN_MOVED_TO);
 
   int fallas = 0;
+  long tic = 0;
   long icewm_en = 0; /* instante para relanzar icewm; 0 = nada pendiente */
   while (fallas < 3) {
     long t0 = uptime_ms();
@@ -142,15 +182,18 @@ int cmd_sesion(int argc, char **argv) {
         else if (q == kb) kb = 0;
       }
       if (icewm_en && kx && uptime_ms() >= icewm_en) { icewm_en = 0; lanzar_icewm(); }
-      FILE *f = fopen("/tmp/pedido", "r");
+      FILE *f = fopen("/run/tableta/pedido", "r");
       if (f) {
         char b[64] = "";
         if (fgets(b, sizeof b, f) && b[0] > ' ') { b[strcspn(b, "\r\n")] = 0; strcpy(res, b); pedido = 1; }
         fclose(f);
       }
-      if (pedido || !kk || !kx) break;
-      long espera = icewm_en ? icewm_en - uptime_ms() : -1;
-      if (icewm_en && espera < 0) espera = 0;
+      /* vigilancia cada 30 s: rota logs y relanza earlyoom si murio */
+      if (uptime_ms() >= tic) { tic = uptime_ms() + 30000; rotar_logs(); if (!pid_de("earlyoom")) lanzar_earlyoom(); }
+      if (pedido || !kk || !kx || !kb) break;
+      long espera = tic - uptime_ms();
+      if (icewm_en && icewm_en - uptime_ms() < espera) espera = icewm_en - uptime_ms();
+      if (espera < 0) espera = 0;
       struct pollfd pf[2] = { { sf, POLLIN, 0 }, { in, POLLIN, 0 } };
       if (poll(pf, 2, espera) > 0) {
         char b[4096];
@@ -159,8 +202,9 @@ int cmd_sesion(int argc, char **argv) {
       }
     }
     if (pedido) { parar(kk, 2000); kk = 0; break; }
-    if (!kx) break;
     if (kk) { parar(kk, 2000); kk = 0; }
+    if (!kx || !kb) break; /* Xorg o botones murieron: la sesion termina como "falla" y lector-arranque la relanza entera */
+
     if (WIFEXITED(estado_kk) && WEXITSTATUS(estado_kk) == 85) continue; /* KOReader pidio reiniciarse */
     if (uptime_ms() - t0 < 20000) fallas++; else fallas = 0;
   }

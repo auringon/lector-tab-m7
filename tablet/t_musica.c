@@ -16,10 +16,10 @@
 #include <unistd.h>
 #include "tableta.h"
 
-#define SOCK "/tmp/musica.sock"
-#define PIDMPV "/tmp/musica.pid"
-#define PIDDEM "/tmp/musica-demonio.pid"
-#define FLAG "/tmp/sonando"
+#define SOCK "/run/tableta/musica.sock"
+#define PIDMPV "/run/tableta/musica.pid"
+#define PIDDEM "/run/tableta/musica-demonio.pid"
+#define FLAG "/run/tableta/sonando"
 #define EST_DEF "/root/.musica-estado"
 #define POS_DEF "/root/.config/koreader/musica-posiciones.tsv"
 /* se pueden cambiar por entorno solo para pruebas */
@@ -78,6 +78,7 @@ int cmd_musica(int argc, char **argv) {
   if (argc < 2) { fprintf(stderr, "uso: tableta musica start|stop\n"); return 2; }
   unsetenv("LC_ALL"); unsetenv("LD_LIBRARY_PATH"); unsetenv("LD_PRELOAD");
   if (!strcmp(argv[1], "start")) {
+    if (dir_control(CONTROL)) { perror("/run/tableta"); return 1; }
     int mpv = pid_vivo(PIDMPV);
     if (!mpv) {
       unlink(SOCK);
@@ -88,7 +89,7 @@ int cmd_musica(int argc, char **argv) {
       if (p == 0) {
         setsid();
         setpriority(PRIO_PROCESS, 0, -5);
-        int fd = open("/tmp/musica.err", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int fd = open("/run/tableta/musica.err", O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
         execlp("mpv", "mpv", "--no-video", "--no-terminal", "--idle=yes", "--really-quiet", "--ao=alsa",
                "--audio-device=alsa/hw:0,0", "--audio-format=s16", "--audio-samplerate=48000", "--audio-channels=stereo",
@@ -102,7 +103,7 @@ int cmd_musica(int argc, char **argv) {
       pid_t d = fork();
       if (d == 0) {
         setsid();
-        int fd = open("/tmp/musica-demonio.err", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int fd = open("/run/tableta/musica-demonio.err", O_WRONLY | O_CREAT | O_TRUNC, 0600);
         if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
         execl("/root/tableta", "tableta", "musica-demonio", (char *)NULL);
         _exit(127);
@@ -266,7 +267,7 @@ static void guardar_estado(void) {
 static void poner_sonido(int si) {
   if (si == suena) return;
   suena = si;
-  if (si) close(open(FLAG, O_CREAT | O_WRONLY, 0666)); else unlink(FLAG);
+  if (si) close(open(FLAG, O_CREAT | O_WRONLY, 0600)); else unlink(FLAG);
   sonido(si);
 }
 
@@ -292,14 +293,14 @@ static void tocar(const char *n, const char *pos, const char *a) {
   saltar_s = pos ? atof(pos) : 0; saltar_activo = 1;
   int idx = n ? atoi(n) : 0;
   destino[0] = 0;
-  FILE *f = fopen("/tmp/musica.m3u", "r");
+  FILE *f = fopen("/run/tableta/musica.m3u", "r");
   if (f) {
     char l[1024];
     for (int i = 0; fgets(l, sizeof l, f); i++)
       if (i == idx) { l[strcspn(l, "\r\n")] = 0; snprintf(destino, sizeof destino, "%s", l); break; }
     fclose(f);
   }
-  mandar("{\"command\":[\"loadlist\",\"/tmp/musica.m3u\",\"replace\"]}");
+  mandar("{\"command\":[\"loadlist\",\"/run/tableta/musica.m3u\",\"replace\"]}");
   mandar_f("{\"command\":[\"set_property\",\"playlist-pos\",%d]}", idx);
   mandar("{\"command\":[\"set_property\",\"pause\",false]}");
 }

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Abre una ventana encima de KOReader y espera a que se cierre: ventana.sh navegador | archivos | terminal
 unset LC_ALL LD_LIBRARY_PATH LD_PRELOAD SDL_FULLSCREEN SDL_VIDEO_DRIVER SDL_RENDER_DRIVER
-export DISPLAY=:0; cd /root; rm -f /tmp/abrir
+export DISPLAY=:0; cd /root; rm -f /run/tableta/abrir
 case "$1" in
   navegador)
     # Badwolf (WebKitGTK) como usuario sin privilegios (navegador, uid 1001, sin grupos extra; ver usuarios.sh).

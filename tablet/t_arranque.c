@@ -121,8 +121,11 @@ static void preparar(const char *raiz) {
   if (!es_montado(t)) mount("sysfs", t, "sysfs", 0, NULL);
   snprintf(t, sizeof t, "%s/tmp", raiz);
   if (!es_montado(t)) mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=128m");
-  snprintf(t, sizeof t, "%s/run", raiz); /* tmpfs: aqui viven los archivos de control (/run/tableta, 0700 root) */
-  if (!es_montado(t)) mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV, "mode=755,size=8m");
+  /* archivos de control: tmpfs propio en /run/tableta (root 0700). Solo ese directorio: wpa_supplicant y udhcpc siguen
+   * usando /run del chroot y no se pierden sus pidfiles ni sockets al relanzar la sesion */
+  snprintf(t, sizeof t, "%s/run/tableta", raiz);
+  mkdir(t, 0700);
+  if (!es_montado(t)) mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0700,size=4m");
   snprintf(t, sizeof t, "%s/dev", raiz);
   if (!es_montado(t)) montar_devs(raiz);
   endurecer_devs(raiz);
@@ -214,6 +217,7 @@ int cmd_arranque(int argc, char **argv) {
   marca("servicios-parados");
   mkdir("/data/media/0/Libros", 0770);
   preparar(R);
+  if (dir_control(R CONTROL)) perror("dir_control");
   mkdir(R "/root/libros", 0755);
   if (!es_montado(R "/root/libros"))
     mount("/data/media/0/Libros", R "/root/libros", NULL, MS_BIND, NULL);

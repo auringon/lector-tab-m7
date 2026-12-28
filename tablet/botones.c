@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #define BR "/sys/class/leds/lcd-backlight/brightness"
-#define RUN(n) "/tmp/" n /* carpeta de los archivos de control (un solo lugar para cambiarla) */
+#define RUN(n) "/run/tableta/" n /* carpeta de los archivos de control (root, 0700); un solo lugar para cambiarla */
 static int kf, tf, dormido, brillo = 150;
 static long long ahora(void) {
   struct timespec t; clock_gettime(CLOCK_BOOTTIME, &t);

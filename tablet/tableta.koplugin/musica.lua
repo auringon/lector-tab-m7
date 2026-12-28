@@ -15,8 +15,8 @@ local Style = require("features/sui_style")
 local P = require("piezas")
 
 local px = P.px
-local SOCK = "/tmp/musica.sock"
-local M3U = "/tmp/musica.m3u"
+local SOCK = "/run/tableta/musica.sock"
+local M3U = "/run/tableta/musica.m3u"
 local TOPE = 100
 local EST = "/root/.musica-estado"
 local BIB = "/root/libros"

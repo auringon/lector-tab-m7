@@ -1,6 +1,7 @@
 /* Lado Android: reemplaza a lector.sh y entrar.sh. Corre como root fuera del chroot. */
 #include <dirent.h>
 #include <errno.h>
+#include <sys/reboot.h>
 #include <fcntl.h>
 #include <ftw.h>
 #include <stdint.h>
@@ -287,7 +288,8 @@ int cmd_arranque(int argc, char **argv) {
   nftw("/data/media/0/Libros", dueno, 16, FTW_PHYS);
   if (!strcmp(r, "apagar") || !strcmp(r, "reiniciar")) cmd_limpiar(0, NULL);
   sync();
-  if (!strcmp(r, "apagar")) return propiedad("sys.powerctl", "shutdown") != 0;
-  if (!strcmp(r, "reiniciar")) return propiedad("sys.powerctl", "reboot") != 0;
+  /* con init de Android: servicio de propiedades; con tinit (sin Android) no existe y se llama directo al kernel */
+  if (!strcmp(r, "apagar")) { if (propiedad("sys.powerctl", "shutdown") != 0) { sync(); reboot(RB_POWER_OFF); } return 0; }
+  if (!strcmp(r, "reiniciar")) { if (propiedad("sys.powerctl", "reboot") != 0) { sync(); reboot(RB_AUTOBOOT); } return 0; }
   return 1; /* lector-arranque.sh reintenta */
 }

@@ -21,3 +21,9 @@ Reglas del usuario: decidir y proceder sin preguntar; **todo con Claude (ya no C
 Nada de binarios Lenovo/MediaTek ni boot.img en el repo; nunca los respaldos (`~/respaldos-tablet/`); sin claves ni redes en el repo (`.privado-redes.txt` local, git-ignored, lo usa `revisar.sh`).
 
 Archivos utiles: `PLAN.md`, `lector-c/ESTADO.md`, `lector-c/DISENO-UI.md`, `CONTINUAR.md`.
+
+## tinit etapa 1 (EXPERIMENTAL, apagada por defecto)
+`tablet/init/tinit.c`: con el archivo `/cache/tinit.modo` arranca Linux directo (sin init de Android): monta /dev, particiones, modulos WiFi, gadget USB/adb y lanza `lector-arranque.sh`. Sin ese archivo cede a `/init` de Android.
+Hecho: coldboot de /dev, montajes, wmt_loader/launcher/wlan_assistant, chroot + Xorg. Pendiente: el gadget USB no se enlaza (`UDC: No such device`), asi que sin adb; /dev/graphics/fb0 recien corregido y sin verificar.
+Salvaguardas: una etapa 1 fallida deja `/cache/tinit.try` y el siguiente arranque usa Android y borra `tinit.modo`; Vol- al encender fuerza Android; vigilante reinicia a los 150 s si no hay X o canal. Log en `/cache/tinit.log`.
+Si la tablet queda sin responder en este modo: mantener el boton de encendido 10-15 s (vuelve a Android solo).

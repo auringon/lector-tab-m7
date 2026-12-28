@@ -57,3 +57,10 @@ Los marcadores en `init.rc` (escritos al log del kernel) mostraron que el bloque
 
 Lo que queda: kernel 1,0 s + primera etapa de init 3,9 s (1,9 s son la compilación de la política SELinux, que sólo se evita escribiendo `precompiled_sepolicy` en /vendor) + early-init/montajes 1,1 s + post-fs 0,7 s.
 `tinit` (init propio, `tablet/init/tinit.c`) ya arranca como PID 1 con salvaguardas (Vol-, marca en /cache) y cede a Android; reemplazar por completo lo que hace Android aún no se hizo.
+
+## Tercera ronda: 9,4 s -> 5,2 s (28-12-2026)
+
+- `precompiled_sepolicy` válida en `/vendor` (`tablet/arranque/instala-sepolicy.sh`, copia del original en `.orig`, backup de la partición en `particiones-20261227/vendor.img`): init ya no recompila SELinux ni espera entropía. `early-init` pasa de 5,2 s a 2,0 s y `boot` de 7,4 s a 4,1 s. SELinux sigue en Enforcing.
+- `xrdb` (recursos de X para IceWM/Badwolf) ya no se espera antes de abrir el lector: el lector se lanza 1,06 s antes.
+
+Resultado final: el lector se lanza a los **5,2 s** del encendido (28,0 s al empezar). WiFi conectado a los ~8 s, en paralelo. Queda del arranque de Android: kernel 1 s, init hasta `boot` ~3 s, nuestro servicio ~0,6 s.

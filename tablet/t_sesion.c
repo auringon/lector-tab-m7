@@ -150,7 +150,6 @@ int cmd_sesion(int argc, char **argv) {
   if (kx <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) goto cerrar;
   marca("xorg-listo");
   if (access("/etc/wifi/apagado", F_OK) != 0) { char *a[] = { "/root/tableta", "red", "si", NULL }; lanzar_en(a, "/root/red.txt"); }
-  { char *a[] = { "timeout", "-k", "1", "5", "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(a, 1); }
   lanzar_icewm();
   if (access("/root/.config/koreader/.tablet-5", F_OK) != 0) {
     char *a[] = { "timeout", "-k", "1", "10", "/bin/sh", "-c", "cd /opt/koreader/lib/koreader && exec ./luajit /root/preajustes.lua", NULL };
@@ -165,7 +164,7 @@ int cmd_sesion(int argc, char **argv) {
   int in = inotify_init1(IN_CLOEXEC);
   inotify_add_watch(in, CONTROL, IN_CLOSE_WRITE | IN_MOVED_TO);
 
-  int fallas = 0, respaldo = 0, nativo = 0;
+  int fallas = 0, respaldo = 0, nativo = 0, xrdb_hecho = 0;
   long tic = 0;
   long icewm_en = ki > 0 ? 0 : uptime_ms() + 1000; /* 0 = nada pendiente */
   while (fallas < 3) {
@@ -179,6 +178,9 @@ int cmd_sesion(int argc, char **argv) {
     }
     long t0 = uptime_ms();
     marca("lector-lanzado");
+    if (!xrdb_hecho) { /* recursos X para IceWM/xterm/Badwolf: no hacen falta para el lector, asi no demoran su aparicion */
+      char *a[] = { "timeout", "-k", "1", "5", "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(a, 0); xrdb_hecho = 1;
+    }
     int pedido = 0;
     for (;;) {
       /* eventos pendientes */

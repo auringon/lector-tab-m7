@@ -54,7 +54,7 @@ Los respaldos de las particiones originales de la tableta quedaron sólo en la P
 Lo que corre en la tableta pasa de scripts sh a un solo binario estatico `tableta` (`tablet/tableta.c` + `t_*.c`, se compila en la PC con `pc/compilar-arm.sh` y `reinicia.sh` lo instala; no se sube el binario). Subcomandos: `arranque` y `entrar` (lado Android: paradas de servicios por el socket de propiedades, montajes, `/dev`, WiFi en paralelo), `sesion` (Xorg, botones, IceWM, KOReader, sin sondeo de 1 s), `red`/`red-evento`, `sonido` (ioctl ALSA, sin amixer), `musica` y `musica-demonio` (posiciones de mpv, sin Lua).
 Los scripts viejos (`respaldo/`, `sesion.sh`, `abrir-lector.sh`, `sonido.sh`, `musica-mpv.lua`, `red-evento.sh`, `cabeceras.sh`) se borraron el 28-12-2026 tras dos arranques en frío buenos (siguen en git). `lector.sh`, `entrar.sh`, `red.sh` y `musica.sh` son atajos de una línea (`exec`) al binario `tableta`.
 `arranque/lector-arranque.c` (reemplazo de `/system/bin/lector-arranque.sh`) esta escrito y compila, pero NO instalado: `instala-arranque-c.sh` / `revierte-arranque.sh`.
-Falta: `ventana.sh`/`abrir.sh`/`paquetes.sh` (otro frente) y probar un reinicio completo.
+Ventanas externas, teclado y "abrir libro" ya son C (`tableta ventana/teclado/abrir`, `tablet/t_ventana.c`). Queda como shell solo `paquetes.sh` (instalacion, no corre en el uso normal).
 
 ## Limpieza (fase 5, 28-12-2026)
 

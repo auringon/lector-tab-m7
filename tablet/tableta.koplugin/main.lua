@@ -65,7 +65,7 @@ local function fuera(cual, despues)
     UIManager:nextTick(function()
         os.remove("/run/tableta/directo")
         os.remove("/run/tableta/ir")
-        os.execute("printf x > /run/tableta/pan; sh /root/ventana.sh " .. cual .. " > /root/ventana.txt 2>&1")
+        os.execute("printf x > /run/tableta/pan; /root/tableta ventana " .. cual .. " > /root/ventana.txt 2>&1")
         local f = io.open("/run/tableta/directo", "w")
         if f then f:close() end
         UIManager:setDirty("all", "full")

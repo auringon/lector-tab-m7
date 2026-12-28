@@ -4,7 +4,7 @@ for p in $(ps -A -o PID,ARGS | grep -E 'lector-arranque|lector\.sh|sesion\.sh|ta
 for q in cage Xwayland android.hardware.graphics.composer@2.1-service udevd; do p=$(pidof $q) && kill -9 $p; done
 cp $N/entrar.sh $N/lector.sh .
 cp $N/usuarios.sh $H/; chmod 755 $H/usuarios.sh; sh entrar.sh "sh /root/usuarios.sh" > /dev/null 2>&1
-cp $N/ventana.sh $N/abrir.sh $N/preajustes.lua $N/xorg.conf $N/parche.lua $N/red.sh $N/musica.sh $N/paquetes.sh $N/escritorio/teclado.sh $N/pk $N/escritorio/abriendo.raw $H/
+cp $N/preajustes.lua $N/xorg.conf $N/parche.lua $N/red.sh $N/musica.sh $N/paquetes.sh  $N/pk $N/escritorio/abriendo.raw $H/
 chmod 755 $H/*.sh # desde Windows llegan sin permiso y el WiFi se quedaba sin direccion
 mkdir -p alpine/usr/bin; cp $N/pk alpine/usr/bin/; chmod 755 alpine/usr/bin/pk
 cp $N/escritorio/Xresources $H/.Xresources

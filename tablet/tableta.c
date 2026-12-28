@@ -98,7 +98,7 @@ int pid_de(const char *nombre) {
 }
 
 static const struct { const char *n; int (*f)(int, char **); } CMDS[] = {
-  { "entrar", cmd_entrar }, { "arranque", cmd_arranque }, { "limpiar", cmd_limpiar }, { "sesion", cmd_sesion },
+  { "entrar", cmd_entrar }, { "arranque", cmd_arranque }, { "limpiar", cmd_limpiar }, { "ventana", cmd_ventana }, { "teclado", cmd_teclado }, { "abrir", cmd_abrir }, { "sesion", cmd_sesion },
   { "red", cmd_red }, { "red-evento", cmd_red_evento }, { "sonido", cmd_sonido },
   { "musica", cmd_musica }, { "musica-demonio", cmd_musica_demonio }, { "musica-ipc", cmd_musica_ipc },
 };

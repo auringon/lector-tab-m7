@@ -66,7 +66,7 @@ static void salir(const char *destino) { /* el lector lo lee al cerrarse la vent
 
 static void accion(int i) {
     if (DESTINOS[i]) salir(DESTINOS[i]);
-    else { char *a[] = { "sh", "/root/teclado.sh", NULL }; lanzar(a); }
+    else { char *a[] = { "/root/tableta", "teclado", NULL }; lanzar(a); }
 }
 
 int main(int argc, char **argv) {

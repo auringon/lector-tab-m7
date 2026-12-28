@@ -339,7 +339,7 @@ void abrir_ruta_externa(const char *que) {
     mc_nombre = !strcmp(que, "navegador") ? "Navegador" : !strcmp(que, "archivos") ? "Archivos" : "Terminal";
     mc_ico = !strcmp(que, "navegador") ? 0xF0AC : !strcmp(que, "archivos") ? 0xF07B : 0xF120;
     actual = &P_marco; pendiente = 1; repintar_ahora();
-    char c[100]; snprintf(c, sizeof c, "sh /root/ventana.sh %s > /root/ventana.txt 2>&1", que);
+    char c[100]; snprintf(c, sizeof c, "/root/tableta ventana %s > /root/ventana.txt 2>&1", que);
 #ifndef SIN_X
     XUnmapWindow(dpy, win); XFlush(dpy); /* el lector es override-redirect y tapaba la ventana externa */
 #endif

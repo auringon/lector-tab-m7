@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
 Name=Leer
-Exec=sh /root/abrir.sh %f
+Exec=/root/tableta abrir %f
 MimeType=application/epub+zip;application/pdf;application/x-fictionbook+xml;application/x-zip-compressed-fb2;application/x-mobipocket-ebook;application/vnd.amazon.mobi8-ebook;application/vnd.comicbook+zip;application/x-cbz;image/vnd.djvu;image/vnd.djvu+multipage;text/plain;text/html;application/rtf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;

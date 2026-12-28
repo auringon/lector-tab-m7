@@ -27,7 +27,7 @@ El kernel, `init` y los drivers (`/vendor`) son los de fábrica: el chip MT8321 
 
 - **Seguridad:** Badwolf corre como el usuario sin privilegios `navegador` (uid 1001, sin wheel/doas/input/video/audio; solo el grupo `aid_inet` 3003 que Android exige para tener red), con `setpriv --nnp`, perfil y cookies en `/home/navegador` (0700) y `XDG_RUNTIME_DIR` en `/home/navegador/.run`. El sandbox propio de WebKit sigue apagado (bwrap no funciona en el kernel 4.9), así que el aislamiento es el usuario. Acceso a X con `xhost +si:localuser:navegador`; el servidor X no tiene control de acceso global.
 - JavaScript viene **apagado** en cada pestaña (es una opción de privacidad de Badwolf); se activa con el botón **JS** a la izquierda de la barra de URL.
-- No hay sandbox (`bwrap` no funciona en este kernel) ni GL (no hay DRI3): `tablet/ventana.sh` lo lanza con `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` y `WEBKIT_DISABLE_COMPOSITING_MODE=1`.
+- No hay sandbox (`bwrap` no funciona en este kernel) ni GL (no hay DRI3): `tableta ventana` (`tablet/t_ventana.c`) lo lanza con `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` y `WEBKIT_DISABLE_COMPOSITING_MODE=1`.
 - Consumo medido (RAM usada del sistema, base 121 MB con KOReader+Xorg+IceWM): página en blanco +40 MB, Wikipedia con JS +72 MB, lanacion.com.ar con JS +200 MB.
 - Sitios con video pueden cerrar el proceso web ("Crashed"); recargar la pestaña lo recupera.
 

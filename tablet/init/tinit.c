@@ -37,19 +37,18 @@ static int vol_abajo(void) {
 static int intento_nuevo(void) {
   mkdir("/dev/block", 0755);
   mknod("/dev/block/mmcblk0p24", S_IFBLK | 0600, makedev(179, 24)); /* cache (ext4) */
-  mkdir("/mnt", 0755);
-  mkdir("/mnt/tcache", 0755);
-  if (mount("/dev/block/mmcblk0p24", "/mnt/tcache", "ext4", MS_NOSUID | MS_NODEV, "") != 0) return 0;
+  mkdir("/dev/tcache", 0755);
+  if (mount("/dev/block/mmcblk0p24", "/dev/tcache", "ext4", MS_NOSUID | MS_NODEV, "") != 0) return 0;
   int ok = 0;
-  if (access("/mnt/tcache/tinit.try", F_OK) == 0) {
-    unlink("/mnt/tcache/tinit.try");
+  if (access("/dev/tcache/tinit.try", F_OK) == 0) {
+    unlink("/dev/tcache/tinit.try");
     kmsg("tinit: el arranque anterior no termino, uso Android\n");
   } else {
-    int f = open("/mnt/tcache/tinit.try", O_WRONLY | O_CREAT, 0600);
+    int f = open("/dev/tcache/tinit.try", O_WRONLY | O_CREAT, 0600);
     if (f >= 0) { if (write(f, "1\n", 2)) {} fsync(f); close(f); ok = 1; }
   }
   sync();
-  umount("/mnt/tcache");
+  umount("/dev/tcache");
   return ok;
 }
 

@@ -50,3 +50,10 @@ El kernel arranca el `init` de Android (PID 1): es quien monta las particiones, 
 | Hasta nuestro servicio | 0,4 | no |
 
 Reemplazar el init de Android por uno propio en C (en boot.img) bajaría el arranque a ~5 s, pero hay que arrancar a mano los daemons MediaTek (WiFi, batería, térmico, USB) y es fácil dejar la tableta sin arrancar; no se hizo.
+
+## Segunda ronda de arranque: 11,9 s -> 9,4 s (28-12-2026)
+
+Los marcadores en `init.rc` (escritos al log del kernel) mostraron que el bloque `on post-fs` de Android duraba 3 s sin que ningún comando de Android lo explicara. Era `/system/etc/init/vndk.rc` y `twrp.rc` de la GSI de Phh: ejecutaban `rw-system.sh` (466 líneas, retoques de teléfono: keymaster, teclados, audio...) y `twrp.sh` de forma síncrona. Con ambos comentados (`tablet/arranque/acelera-arranque.sh`, reversible con `revertir`), `post-fs` pasa de 3,3 a 0,7 s y el lector aparece a los **9,4 s** (de 28 s al principio). WiFi, adb root, batería y lector siguen bien.
+
+Lo que queda: kernel 1,0 s + primera etapa de init 3,9 s (1,9 s son la compilación de la política SELinux, que sólo se evita escribiendo `precompiled_sepolicy` en /vendor) + early-init/montajes 1,1 s + post-fs 0,7 s.
+`tinit` (init propio, `tablet/init/tinit.c`) ya arranca como PID 1 con salvaguardas (Vol-, marca en /cache) y cede a Android; reemplazar por completo lo que hace Android aún no se hizo.

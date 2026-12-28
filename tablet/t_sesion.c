@@ -1,5 +1,9 @@
 /* Dentro de Alpine: reemplaza a sesion.sh y abrir-lector.sh (Xorg + botones + IceWM + KOReader). */
+#define _GNU_SOURCE
 #include <errno.h>
+#include <dirent.h>
+#include <sys/un.h>
+#include <sys/socket.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -114,12 +118,37 @@ static void lanzar_icewm(void) {
   ki = lanzar_en(a, "/root/icewm.txt");
 }
 
+/* pid de un proceso de ROOT con ese nombre (comm): el nombre solo no basta, cualquier usuario puede ponerselo a un proceso suyo */
+static int pid_root(const char *nombre) {
+  DIR *d = opendir("/proc"); struct dirent *e; int r = 0;
+  while (d && (e = readdir(d))) {
+    int p = atoi(e->d_name); if (p <= 0) continue;
+    char ruta[64], c[64] = ""; struct stat st;
+    snprintf(ruta, sizeof ruta, "/proc/%d", p); if (stat(ruta, &st) || st.st_uid != 0) continue;
+    snprintf(ruta, sizeof ruta, "/proc/%d/comm", p);
+    FILE *f = fopen(ruta, "r"); if (!f) continue;
+    if (fgets(c, sizeof c, f)) c[strcspn(c, "\n")] = 0;
+    fclose(f);
+    if (!strcmp(c, nombre)) { r = p; break; }
+  }
+  if (d) closedir(d);
+  return r;
+}
+/* el que escucha en el socket X0 es root (SO_PEERCRED) */
+static int socket_de_root(void) {
+  int s = socket(AF_UNIX, SOCK_STREAM, 0); if (s < 0) return 0;
+  struct sockaddr_un a = { AF_UNIX }; struct ucred u; socklen_t n = sizeof u; int ok = 0;
+  strcpy(a.sun_path, "/tmp/.X11-unix/X0");
+  if (connect(s, (void *)&a, sizeof a) == 0 && getsockopt(s, SOL_SOCKET, SO_PEERCRED, &u, &n) == 0 && u.uid == 0) ok = 1;
+  close(s); return ok;
+}
+
 /* Xorg + IceWM bajo demanda (modo sin X: solo mientras hay una ventana externa: navegador, archivos, terminal). */
 void x_parar(void);
 int x_iniciar(void) {
-  /* no basta con que exista el socket: debe ser de root y haber un Xorg de root detras (otro usuario podria haber dejado uno falso) */
-  { struct stat sk, ps; char d[32]; int xp = pid_de("Xorg"); snprintf(d, sizeof d, "/proc/%d", xp > 0 ? xp : 0);
-    if (xp > 0 && !stat(d, &ps) && ps.st_uid == 0 && !lstat("/tmp/.X11-unix/X0", &sk) && S_ISSOCK(sk.st_mode) && sk.st_uid == 0) return 0; }
+  /* no basta con que exista el socket: debe ser de root, con un Xorg de root detras y escuchando un proceso de root */
+  { struct stat sk;
+    if (pid_root("Xorg") > 0 && !lstat("/tmp/.X11-unix/X0", &sk) && S_ISSOCK(sk.st_mode) && sk.st_uid == 0 && socket_de_root()) return 0; }
   x_parar(); /* limpia cualquier Xorg/socket que no sea de confianza antes de arrancar el propio */
   char *a[] = { "/usr/libexec/Xorg", ":0", "vt7", "-nocursor", "-noreset", "-sharevts", "-novtswitch", "-keeptty",
                 "-nolisten", "tcp", "-config", "/root/xorg.conf", "-logfile", "/root/xorg.log", NULL };
@@ -128,14 +157,14 @@ int x_iniciar(void) {
   unsetenv("LD_PRELOAD");
   setenv("DISPLAY", ":0", 1);
   if (k <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) return -1;
-  { struct stat sk; if (lstat("/tmp/.X11-unix/X0", &sk) || !S_ISSOCK(sk.st_mode) || sk.st_uid != 0) return -1; }
+  { struct stat sk; if (lstat("/tmp/.X11-unix/X0", &sk) || !S_ISSOCK(sk.st_mode) || sk.st_uid != 0 || !socket_de_root()) return -1; }
   { char *b[] = { "timeout", "-k", "1", "5", "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(b, 1); }
   { char *c[] = { "icewm", NULL }; lanzar_en(c, "/root/icewm.txt"); }
   return 1;
 }
 void x_parar(void) {
   const char *n[] = { "icewm", "Xorg", NULL };
-  for (int i = 0; n[i]; i++) { int p = pid_de(n[i]); if (p > 0) { kill(p, SIGTERM); for (int j = 0; j < 40 && kill(p, 0) == 0; j++) dormir_ms(50); if (kill(p, 0) == 0) kill(p, SIGKILL); } }
+  for (int i = 0; n[i]; i++) { int p = pid_root(n[i]); if (p > 0) { kill(p, SIGTERM); for (int j = 0; j < 40 && kill(p, 0) == 0; j++) dormir_ms(50); if (kill(p, 0) == 0) kill(p, SIGKILL); } }
   unlink("/tmp/.X11-unix/X0"); unlink("/tmp/.X0-lock");
 }
 

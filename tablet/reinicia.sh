@@ -26,6 +26,10 @@ LUA='/opt/koreader/lib/koreader/luajit parche.lua && /opt/koreader/lib/koreader/
     && sh entrar.sh "cd /root && $LUA" || { echo 'binarios faltantes o corruptos (o chequeo lua fallido): se relanza la sesion anterior'; cd /data/linux; setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null & exit 1; }
 for q in luajit icewm pcmanfm badwolf svkbd-mobile-intl; do p=$(pidof $q) && kill $p; done; p=$(pidof barra) && kill $p; sleep 1; kill $(pidof botones) $(pidof Xorg); sleep 1
 mv $H/tableta.new $H/tableta; mv $H/botones.new $H/botones; mv $H/barra.new $H/barra; mv $H/novt.new $H/novt.so
+# con tinit (sin init de Android) no hay servicio que relance la sesion: reinicio limpio de la tablet y arranca con los archivos nuevos
+if [ "$(tr '\0' ' ' < /proc/1/cmdline)" = "/system/bin/tinit " ]; then
+  echo "tinit: reinicio limpio"; sync; $H/tableta limpiar > /dev/null 2>&1; sync; echo u > /proc/sysrq-trigger; echo b > /proc/sysrq-trigger; exit 0
+fi
 setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null &
 i=0; while [ $i -lt 40 ] && ! { pidof luajit && [ -e alpine/run/tableta/pan ]; } > /dev/null; do sleep 1; i=$((i+1)); done; sleep 6; echo "lector: $i s"
 ps -A -o RSS,NAME | grep -E 'Xorg|luajit|icewm|pcmanfm|botones|wpa|udhcpc'

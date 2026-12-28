@@ -44,20 +44,34 @@ static Despl desp; static char aviso_txt[100];
 static Red intento; static int en_intento, n_intento, intento_nueva;
 
 /* Perfiles de redes abiertas: solo viven mientras se usan. Nunca deben llegar a SAVE_CONFIG. */
+static int hubo_abierta; /* se creo algun perfil abierto en esta sesion: hay que vigilarlo */
+/* 1 abierto, 0 protegido, -1 error o desconocido (en ese caso no se asocia a nada ni se guarda nada) */
 static int perfil_abierto(int id) {
     char o[60], b[100]; snprintf(o, sizeof o, "GET_NETWORK %d key_mgmt", id);
-    return wpa(o, b, sizeof b) > 0 && !strncmp(b, "NONE", 4);
+    int n = wpa(o, b, sizeof b); if (n <= 0) return -1;
+    if (!strncmp(b, "NONE", 4)) return 1;
+    if (!strncmp(b, "WPA-PSK", 7) || !strncmp(b, "WPA2-PSK", 8) || !strncmp(b, "SAE", 3) || !strncmp(b, "WPA-EAP", 7) || !strncmp(b, "WPA-PSK-SHA256", 14)) return 0;
+    return -1;
 }
-static void purgar_abiertos(int salvo) { /* quita todos los perfiles abiertos (menos "salvo") */
-    static char g[4096], c[4096]; char o[60], b[100];
-    if (wpa("LIST_NETWORKS", g, sizeof g) <= 0) return;
+/* Quita todos los perfiles abiertos (menos "salvo"). 0 = todo bien; -1 = algo fallo (no se debe guardar la config). */
+static int purgar_abiertos(int salvo) {
+    static char g[4096], c[4096]; char o[60], b[100]; int ok = 0;
+    if (wpa("LIST_NETWORKS", g, sizeof g) <= 0) return -1;
     snprintf(c, sizeof c, "%s", g);
     char *sp; for (char *l = strtok_r(c, "\n", &sp); l; l = strtok_r(NULL, "\n", &sp)) {
-        if (!(*l >= '0' && *l <= '9')) continue; int id = atoi(l);
-        if (id != salvo && perfil_abierto(id)) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", id); wpa(o, b, sizeof b); }
+        if (!(*l >= '0' && *l <= '9')) continue; int id = atoi(l); if (id == salvo) continue;
+        int ab = perfil_abierto(id);
+        if (ab < 0) { ok = -1; continue; }
+        if (ab) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", id); if (wpa(o, b, sizeof b) <= 0 || strncmp(b, "OK", 2)) ok = -1; }
     }
+    if (ok == 0 && salvo < 0) hubo_abierta = 0;
+    return ok;
 }
-static void guardar_config(void) { char b[100]; purgar_abiertos(-1); wpa("SAVE_CONFIG", b, sizeof b); }
+static int guardar_config(void) {
+    char b[100];
+    if (purgar_abiertos(-1)) { ui_mensaje("No se guardó: no se pudieron limpiar redes abiertas"); return -1; }
+    return wpa("SAVE_CONFIG", b, sizeof b) > 0 && !strncmp(b, "OK", 2) ? 0 : -1;
+}
 
 static int nivel(int dbm) { return dbm > -55 ? 4 : dbm > -67 ? 3 : dbm > -78 ? 2 : 1; }
 
@@ -79,6 +93,7 @@ static void leer(void) {
             char *id = l, *t1 = strchr(l, '\t'); if (!t1 || !(*id >= '0' && *id <= '9')) continue; *t1++ = 0;
             char *t2 = strchr(t1, '\t'); if (t2) *t2 = 0;
             char ss[80]; hexdec(t1, ss, sizeof ss); int n = atoi(id), ab = perfil_abierto(n);
+            if (ab < 0) continue; /* tipo desconocido: no se asocia a ninguna red */
             /* un perfil abierto solo se conserva mientras esta en uso: si no, se borra solo (nunca se une sin que lo pidan) */
             if (ab && !(en_intento && intento.id == n) && !(activa_abierta && !strcmp(ss, essid))) { char o[60], bb[100]; snprintf(o, sizeof o, "REMOVE_NETWORK %d", n); wpa(o, bb, sizeof bb); continue; }
             if (ng < 40) { snprintf(ids[ng][0], 80, "%s", id); snprintf(ids[ng][1], 80, "%s", ss); abierta[ng] = ab; ng++; }
@@ -120,6 +135,9 @@ static void conectar(Red *r, const char *clave) {
         snprintf(o, sizeof o, "SET_NETWORK %d ssid %s", id, hex); int a = wpa(o, b, sizeof b) > 0 && !strncmp(b, "OK", 2);
         if (clave) snprintf(o, sizeof o, "SET_NETWORK %d psk \"%s\"", id, clave); else snprintf(o, sizeof o, "SET_NETWORK %d key_mgmt NONE", id);
         int c = wpa(o, b, sizeof b) > 0 && !strncmp(b, "OK", 2); memset(o, 0, sizeof o);
+        if (!clave && a && c) { /* red abierta: fijada al AP elegido, para que no se una sola a otro con el mismo nombre */
+            snprintf(o, sizeof o, "SET_NETWORK %d bssid %s", id, r->bssid); c = wpa(o, b, sizeof b) > 0 && !strncmp(b, "OK", 2); hubo_abierta = 1;
+        }
         if (!a || !c) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", id); wpa(o, b, sizeof b); aviso_w("No se pudo usar esa clave"); return; }
     }
     snprintf(o, sizeof o, "SELECT_NETWORK %d", id); wpa(o, b, sizeof b);
@@ -205,4 +223,15 @@ static void w_reloj(void) {
     }
 }
 static void w_entrar(void) { char b[100]; leer(); if (encendido) wpa("SCAN", b, sizeof b); tick = 0; desp.off = 0; }
+/* Vigilancia (se llama desde el bucle principal, este o no la pantalla WiFi a la vista) y cierre */
+void wifi_vigilar(void) {
+    if (!hubo_abierta || en_intento) return;
+    static char b[2048]; int activa = 0;
+    if (wpa("STATUS", b, sizeof b) > 0) {
+        char ks[40] = "", st[40] = ""; for (char *l = strtok(b, "\n"); l; l = strtok(NULL, "\n")) { if (!strncmp(l, "key_mgmt=", 9)) snprintf(ks, sizeof ks, "%s", l + 9); else if (!strncmp(l, "wpa_state=", 10)) snprintf(st, sizeof st, "%s", l + 10); }
+        activa = !strcmp(st, "COMPLETED") && !strcmp(ks, "NONE");
+    }
+    if (!activa) purgar_abiertos(-1);
+}
+void wifi_cerrar(void) { if (hubo_abierta) purgar_abiertos(-1); }
 Pantalla P_wifi = { w_dibujar, w_tocar, w_arr, w_reloj, w_entrar, NULL };

@@ -21,3 +21,11 @@
 
 ## Como probar
 `sh lector-c/pc-probar.sh ruta/guion.txt` (ver DISENO.md). No dibujar sobre la pantalla real sin permiso.
+
+## Limitaciones de WiFi (redes abiertas)
+- Los perfiles de redes abiertas no se guardan nunca: `guardar_config()` los borra antes de `SAVE_CONFIG` y no guarda si no pudo
+  borrarlos o no pudo saber el tipo de algun perfil. Cada perfil abierto queda fijado al AP elegido (`bssid`).
+- Se borran al dejar de usarse (`wifi_vigilar`, cada 5 s desde cualquier pantalla) y al cerrar el lector. Si el lector se cierra de golpe
+  (kill -9, caida) un perfil abierto puede quedar **solo en memoria** de wpa_supplicant hasta que se reinicie la red; en disco no llega
+  (salvo que otro programa haga SAVE_CONFIG). No se toco `t_red.c`/`red-evento`.
+- Redes con varios AP: se muestra el AP en uso (BSSID del STATUS) o el de mas senal.

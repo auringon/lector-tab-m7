@@ -114,3 +114,14 @@ Se mantienen `fuelgauged` (bateria) y `wmt_launcher` (chip WiFi). El DHCP no se 
 Con la pantalla apagada el lector duerme 5 s y se despierta por inotify.
 
 Intento descartado: reemplazar `mpv` (arrastra LLVM, ffmpeg completo, X) por un `mpv` de solo audio compilado a medida. Compila, pero con alsa-lib 1.2.16 + musl aborta en `audio_write` (el canario de pila falla al reproducir). No se publica; se queda el `mpv` de Alpine.
+
+## Septima ronda: frecuencia de CPU
+
+El kernel dejaba la CPU en 1,0 GHz aunque el gobernador fuera `performance` y el maximo 1,3 GHz (otro limite interno de MediaTek). Escribir `1300000` en `/proc/cpufreq/cpufreq_freq` la fija en 1,3 GHz.
+
+| | Antes | Ahora |
+|---|---|---|
+| Prueba de CPU (awk, 400 000 iteraciones) | 3,8 s | **2,9 s** (-23 %) |
+| Temperatura con 4 nucleos al 100 % durante 85 s | 45 -> 41 C | sin cambio |
+
+Se aplica en `ajustes()` de `tableta arranque` (salvo con `/data/linux/modo-ahorro`). Probado tras reinicio. No se toco `hps` (ya tiene los 4 nucleos fijos) ni `vmalloc` (requiere cambiar el boot.img).

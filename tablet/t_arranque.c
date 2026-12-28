@@ -202,6 +202,8 @@ static int dueno(const char *ruta, const struct stat *st, int tipo, struct FTW *
 /* al arrancar sin Android nadie enciende el chip WiFi; tarda ~3 s y corre en paralelo con la sesion */
 static void wifi_encender(void) {
   int i = 0;
+  /* con tinit (sin Android) el chip WMT se inicializa en paralelo: esperar a que termine antes de encender */
+  for (int w = 0; access("/dev/tinit-modo", F_OK) == 0 && access("/dev/tinit-wmt-listo", F_OK) != 0 && w < 300; w++) dormir_ms(100);
   while (access("/sys/class/net/wlan0", F_OK) != 0 && i < 15) {
     escribir("/dev/wmtWifi", "1");
     if (access("/sys/class/net/wlan0", F_OK) == 0) { i++; break; }
@@ -270,7 +272,7 @@ int cmd_arranque(int argc, char **argv) {
   marca("chroot-preparado");
   fflush(stdout);
   pid_t wifi = 0;
-  if (access(R "/etc/wifi/apagado", F_OK) != 0 && (wifi = fork()) == 0) { wifi_encender(); _exit(0); }
+  if (access(R "/etc/wifi/apagado", F_OK) != 0 && access(R "/etc/wifi/sin-hw", F_OK) != 0 && (wifi = fork()) == 0) { wifi_encender(); _exit(0); }
   marca("sesion-lanzada");
   pid_t s = fork();
   if (s < 0) return 2;

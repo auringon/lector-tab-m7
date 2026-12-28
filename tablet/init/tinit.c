@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/reboot.h>
@@ -147,6 +148,69 @@ static pid_t correr(char *const a[], int esperar) {
 }
 
 /* adb root sin autenticacion (igual que el Android de esta tablet): solo con el marcador /cache/tinit.adb y si functionfs monto bien */
+/* Cambia el valor de una propiedad en las areas de /dev/__properties__ (sin servicio de propiedades): prop_info = serial(4) +
+   valor(92) + nombre; el byte alto del serial es el largo del valor. Los lectores (bionic) ven el cambio por mmap compartido. */
+static int propset(const char *nombre, const char *valor) {
+  DIR *d = opendir("/dev/__properties__");
+  if (!d) return -1;
+  struct dirent *e; int hechos = 0;
+  size_t nl = strlen(nombre), vl = strlen(valor);
+  static char buf[140000];
+  if (vl > 91) { closedir(d); return -1; }
+  while ((e = readdir(d))) {
+    if (e->d_name[0] == '.') continue;
+    char t[300]; snprintf(t, sizeof t, "/dev/__properties__/%s", e->d_name);
+    int f = open(t, O_RDWR);
+    if (f < 0) continue;
+    ssize_t k = pread(f, buf, sizeof buf, 0);
+    for (ssize_t i = 96; i > 0 && i + (ssize_t)nl < k; i++) {
+      if (memcmp(buf + i, nombre, nl + 1)) continue;
+      uint32_t ser; memcpy(&ser, buf + i - 96, 4);
+      char nuevo[96]; memset(nuevo, 0, sizeof nuevo);
+      ser = ((uint32_t)vl << 24) | (((ser & 0xffffff) + 2) & 0xfffffe);
+      memcpy(nuevo, &ser, 4); memcpy(nuevo + 4, valor, vl);
+      if (pwrite(f, nuevo, 96, i - 96) == 96) hechos++;
+    }
+    close(f);
+  }
+  closedir(d);
+  LOG("prop %s=%s (%d)\n", nombre, valor, hechos);
+  return hechos ? 0 : -1;
+}
+
+/* restaura la copia de propiedades de Android (snapshot-props.sh) en /dev/__properties__ */
+static void restaurar_props(void) {
+  DIR *d = opendir("/data/linux/props");
+  if (!d) { LOG("props: sin copia\n"); return; }
+  mkdir("/dev/__properties__", 0711);
+  struct dirent *e; int n = 0;
+  char buf[65536];
+  while ((e = readdir(d))) {
+    if (e->d_name[0] == '.') continue;
+    char o[300], t[300];
+    snprintf(o, sizeof o, "/data/linux/props/%s", e->d_name); snprintf(t, sizeof t, "/dev/__properties__/%s", e->d_name);
+    int a = open(o, O_RDONLY), b = open(t, O_WRONLY | O_CREAT | O_TRUNC, 0444);
+    if (a >= 0 && b >= 0) { /* los archivos son casi todo ceros: solo se escriben los bloques de 4 KiB con datos */
+      ssize_t k; off_t fin = 0;
+      while ((k = read(a, buf, sizeof buf)) > 0) {
+        for (ssize_t i = 0; i < k; i += 4096) {
+          ssize_t m = k - i < 4096 ? k - i : 4096; int cero = 1;
+          for (ssize_t j = 0; j < m; j++) if (buf[i + j]) { cero = 0; break; }
+          if (!cero && pwrite(b, buf + i, m, fin + i) != m) break;
+        }
+        fin += k;
+      }
+      if (ftruncate(b, fin)) {}
+      n++;
+    }
+    if (a >= 0) close(a);
+    if (b >= 0) { fchmod(b, 0444); close(b); }
+  }
+  closedir(d);
+  LOG("props: %d archivos\n", n);
+  propset("vendor.connsys.driver.ready", "no"); propset("sys.usb.ffs.ready", "0");
+}
+
 static void usb_adb(void) {
   if (access("/cache/tinit.adb", F_OK) != 0) { LOG("adb: apagado (falta /cache/tinit.adb)\n"); return; }
   escribir("/sys/module/musb_hdrc/parameters/kernel_init_done", "1");
@@ -203,15 +267,23 @@ static int etapa1(void) {
   snprintf(b, sizeof b, "%sprotect1", bn); if (mount(b, "/mnt/vendor/protect_f", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, "")) LOG("protect1: %s\n", strerror(errno));
   snprintf(b, sizeof b, "%sprotect2", bn); if (mount(b, "/mnt/vendor/protect_s", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, "")) LOG("protect2: %s\n", strerror(errno));
   LOG("montajes: ok\n");
+  restaurar_props();
   usb_adb();
   LOG("usb/adb: listo\n");
+  close(open("/dev/tinit-modo", O_WRONLY | O_CREAT, 0600)); /* tableta lo mira: aqui el WiFi lo enciende el kernel despues del launcher */
+  if (fork() != 0) return 1; /* el padre sigue con la sesion; este hijo prepara la conectividad (WiFi) en paralelo */
   /* conectividad (WiFi) */
   insmod("/vendor/lib/modules/wmt_drv.ko");
   coldboot();
-  { char *a[] = { "/vendor/bin/wmt_launcher", "-p", "/vendor/firmware/", NULL }; correr(a, 0); }
+  /* sin ueventd nadie contesta al "user helper" del kernel para firmware opcional (WMT_STEP.cfg): wmt_loader esperaria 60 s */
+  escribir("/sys/class/firmware/timeout", "1");
   { char *a[] = { "/vendor/bin/wmt_loader", NULL }; pid_t l = correr(a, 0); int st = 0;
     for (int i = 0; i < 300 && waitpid(l, &st, WNOHANG) != l; i++) usleep(100000);
     LOG("wmt_loader terminado\n"); }
+  propset("vendor.connsys.driver.ready", "yes"); /* lo hace wmt_loader con property_set; aqui no hay servicio */
+  /* el launcher va DESPUES del loader (como en Android): es quien le dice al kernel el modo STP y la interfaz HIF */
+  { char *a[] = { "/vendor/bin/wmt_launcher", "-p", "/vendor/firmware/", NULL }; correr(a, 0); }
+  sleep(3); /* el launcher fija el modo STP/HIF en 1-2 s (mas con la sesion arrancando en paralelo); encender el WiFi antes deja al driver en mal estado */
   insmod("/vendor/lib/modules/wmt_chrdev_wifi.ko");
   insmod("/vendor/lib/modules/wlan_drv_gen2.ko");
   coldboot();
@@ -219,7 +291,8 @@ static int etapa1(void) {
   { char *a[] = { "/vendor/bin/fuelgauged", NULL }; correr(a, 0); }
   { char *a[] = { "/vendor/bin/thermal", NULL }; correr(a, 0); }
   LOG("conectividad: lanzada\n");
-  return 1;
+  close(open("/dev/tinit-wmt-listo", O_WRONLY | O_CREAT, 0600));
+  _exit(0);
 }
 
 static void vigilante(void) { /* si en 90 s no hay pantalla, reinicia: el proximo arranque usa Android (marca /cache/tinit.try) */
@@ -235,6 +308,8 @@ static void supervisar(void) {
   vigilante();
   int fallas = 0;
   for (;;) {
+    /* marcador para no tocar el WiFi mientras se prueba (el driver MTK entra en panico del kernel si no esta inicializado) */
+  if (access("/cache/tinit.nowifi", F_OK) == 0) close(open("/data/linux/alpine/etc/wifi/sin-hw", O_WRONLY | O_CREAT, 0644)); else unlink("/data/linux/alpine/etc/wifi/sin-hw");
     char *a[] = { "/system/bin/sh", "/system/bin/lector-arranque.sh", NULL };
     pid_t p = correr(a, 0);
     int st;

@@ -149,7 +149,7 @@ int cmd_sesion(int argc, char **argv) {
   setenv("DISPLAY", ":0", 1);
   if (kx <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) goto cerrar;
   marca("xorg-listo");
-  if (access("/etc/wifi/apagado", F_OK) != 0) { char *a[] = { "/root/tableta", "red", "si", NULL }; lanzar_en(a, "/root/red.txt"); }
+  if (access("/etc/wifi/apagado", F_OK) != 0 && access("/etc/wifi/sin-hw", F_OK) != 0) { char *a[] = { "/root/tableta", "red", "si", NULL }; lanzar_en(a, "/root/red.txt"); }
   lanzar_icewm();
   if (access("/root/.config/koreader/.tablet-5", F_OK) != 0) {
     char *a[] = { "timeout", "-k", "1", "10", "/bin/sh", "-c", "cd /opt/koreader/lib/koreader && exec ./luajit /root/preajustes.lua", NULL };

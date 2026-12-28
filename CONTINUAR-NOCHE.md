@@ -22,10 +22,13 @@ Nada de binarios Lenovo/MediaTek ni boot.img en el repo; nunca los respaldos (`~
 
 Archivos utiles: `PLAN.md`, `lector-c/ESTADO.md`, `lector-c/DISENO-UI.md`, `CONTINUAR.md`.
 
-## tinit etapa 1 (EXPERIMENTAL, apagada por defecto)
-`tablet/init/tinit.c`: con el archivo `/cache/tinit.modo` arranca Linux directo (sin init de Android): monta /dev, particiones, modulos WiFi, gadget USB/adb y lanza `lector-arranque.sh`. Sin ese archivo cede a `/init` de Android.
-Hecho: coldboot de /dev, montajes, wmt_loader/launcher/wlan_assistant, chroot + Xorg. Pendiente: el gadget USB no se enlaza (`UDC: No such device`), asi que sin adb; /dev/graphics/fb0 recien corregido y sin verificar.
-adb solo con el marcador `/cache/tinit.adb` (root sin autenticacion, como el Android actual); sin adb el vigilante vuelve a Android. Salvaguardas: una etapa 1 fallida deja `/cache/tinit.try` y el siguiente arranque usa Android y borra `tinit.modo`; Vol- al encender fuerza Android; vigilante reinicia a los 150 s si no hay X o canal. Log en `/cache/tinit.log`.
-Si la tablet queda sin responder en este modo: mantener el boton de encendido 10-15 s (vuelve a Android solo).
-
-Resultado de la primera prueba real de la etapa 1 (28-12-2026): /dev, montajes y chroot+Xorg+lector arrancaron (pantalla ok). Dos bloqueos que exigen el servicio de propiedades de Android: `wmt_loader` no termina (se cortó a los 30 s, WiFi inutilizable) y el gadget USB no se enlaza (`UDC: No such device`), asi que sin adb ni WiFi. Resolverlos implica emular property_service (areas /dev/__properties__ + socket) para los demonios bionic; no se hizo. Decision: la etapa 1 queda como experimento apagado; el arranque de produccion sigue siendo Android recortado (5,2 s). Para volver a probar: `echo 1 > /cache/tinit.modo` y `touch /cache/tinit.adb` (sin acceso fisico a la tablet NO hacerlo).
+## tinit etapa 1: Linux directo, SIN init de Android (activa desde 28-12-2026)
+`tablet/init/tinit.c` es el PID 1 (boot.img con `init=/system/bin/tinit`). Con `/cache/tinit.modo` hace todo lo que hacia Android para este uso:
+monta /proc /sys /dev (coldboot desde /sys/dev, fb en /dev/graphics, by-name), /vendor, /data, nvdata, protect; restaura una copia de las propiedades de Android
+en /dev/__properties__ (`tablet/arranque/snapshot-props.sh`; los demonios bionic las leen sin property_service; `propset` cambia valores a mano);
+gadget USB configfs + functionfs + `adbd` (solo con `/cache/tinit.adb`), WiFi (wmt_drv, wmt_loader con firmware timeout=1, wmt_launcher DESPUES del loader, 3 s, modulos WiFi, wlan_assistant),
+fuelgauged y thermal, y lanza `lector-arranque.sh`. `tableta` reinicia/apaga con reboot(2) si no hay property_service. Lector a los ~4,3 s (Android recortado: 5,2 s); WiFi a ~11 s; sin init, ueventd, healthd ni zygote.
+Instalar/quitar: `ADB=~/respaldos-tablet/adbt sh tablet/init/instala-tinit.sh activar|desactivar` (hay que rehacer el snapshot si cambian las propiedades de Android).
+Salvaguardas: Vol- al encender = Android; un arranque con tinit que no llega a 60 s de Xorg vivo deja `/cache/tinit.try` y el siguiente usa Android y borra `tinit.modo` (probado); el vigilante reinicia a los 150 s si no hay X o no hay adb (sin `tinit.adb` siempre reinicia: hace falta el marcador); 3 caidas del script = reinicio. Log en `/cache/tinit.log`.
+Si la tablet queda colgada: boton de encendido 10-15 s (vuelve a Android sola). Reiniciar desde adb: `adb reboot` no funciona sin property_service; usar `tableta limpiar; sync; echo u > /proc/sysrq-trigger; echo b > /proc/sysrq-trigger`.
+Cosas que NO hay en este modo: bateria en Android UI, MTP, servicios de Android (no hacen falta), cargador apagado (el cargado lo hace el kernel; fuelgauged corre).

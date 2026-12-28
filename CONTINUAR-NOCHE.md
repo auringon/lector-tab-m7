@@ -9,6 +9,8 @@ Regla del usuario: decidir y proceder sin preguntar; agentes nuevos con Codex (`
 - Desplegado: binario `tableta` (arranque/sesion/red/sonido/musica en C), barra en C, botones adaptativo, archivos de control en `/run/tableta`, /dev restrictivo, doas con clave (en `~/respaldos-tablet/emax-clave-tableta.txt`), sin Python ni gcc en la tableta.
 - NO instalado a proposito: `lector-arranque` (C) en `/system` (necesita reinicio y prueba; reversa con `kernel/` y `revierte-arranque.sh`).
 
+## HECHO a las 03:15 (28/12): puntos 1 y 2 validados con capturas reales (color OK, Archivos y Navegador se ven, Inicio vuelve al lector; lector-c 12 MB RSS). Queda desde el 4 en adelante.
+
 ## Pendiente inmediato (en este orden)
 1. **Parches de Codex ya aplicados al arbol pero SIN compilar/commitear/desplegar** (`git status`):
    - `tablet/novt.c`: el copiador del framebuffer pasaba todo a grises (modo viejo); ahora copia a color si existe `/root/.usar-lector-c`.

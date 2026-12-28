@@ -20,7 +20,10 @@ static void ruta_de(char *b, size_t n, const char *f) { snprintf(b, n, "%s/%s", 
 static void escribir_atomico(const char *f, void (*escribe)(FILE *)) {
     char a[300], b[310]; ruta_de(a, sizeof a, f); snprintf(b, sizeof b, "%s.n", a);
     FILE *o = fopen(b, "w"); if (!o) return;
-    escribe(o); fclose(o); rename(b, a);
+    escribe(o);
+    int ok = !ferror(o) && !fflush(o) && !fsync(fileno(o)); /* si el disco se llena no se pisa el archivo bueno */
+    if (fclose(o) != 0) ok = 0;
+    if (!ok || rename(b, a)) unlink(b);
 }
 static void w_hist(FILE *o) {
     for (int i = 0; i < nhist; i++)

@@ -1,4 +1,4 @@
-/* Dibujo propio: lienzo de 32 bits, rectangulos, texto con FreeType, bloques en grises. */
+/* Dibujo propio: lienzo de 32 bits, formas con bordes suaves, texto con FreeType, iconos, portadas. */
 #ifndef GFX_H
 #define GFX_H
 #include <stdint.h>
@@ -9,26 +9,32 @@ typedef uint32_t u32;
 #define AL 1024
 
 typedef struct Fuente Fuente;
+typedef struct { u32 bg, surf, card, line, tx, tx2, acc, onacc, accsoft, dis, press; } Tema;
 extern u32 *lienzo;                 /* AN x AL */
-extern u32 C_FONDO, C_TEXTO, C_TENUE, C_LINEA, C_PANEL, C_SEL; /* colores del tema vigente */
+extern const Tema *T;               /* colores del tema vigente (ver DISENO-UI.md, seccion 3) */
 extern int sucio0, sucio1;          /* filas modificadas desde el ultimo envio a pantalla */
 
-void g_iniciar(void);
-void g_tema(int oscuro);
+void g_iniciar(const char *dir_fuentes);
+void g_tema(int noche);
 void g_marcar(int y0, int y1);
 Fuente *g_fuente(const char *ruta, int px);
-int g_alto(Fuente *f);                                  /* alto de linea */
-int g_ancho(Fuente *f, const char *s);                  /* ancho en px (UTF-8) */
-int g_ancho_n(Fuente *f, const char *s, int n);         /* ancho de los primeros n bytes */
-int g_texto(Fuente *f, int x, int y, const char *s, u32 c);        /* y = arriba de la linea; devuelve el ancho */
-void g_texto_c(Fuente *f, int cx, int y, const char *s, u32 c);    /* centrado en cx */
-void g_texto_ajustado(Fuente *f, int x, int y, int w, const char *s, u32 c); /* recorta con ... */
-int g_parrafo(Fuente *f, int x, int y, int w, const char *s, u32 c, int max_lineas); /* devuelve lineas */
+Fuente *g_inter(int px, int negrita);   /* Inter Regular/Bold de ese tamano (con cache) */
+Fuente *g_serif(int px, int negrita);   /* DejaVu Serif */
+Fuente *g_iconos(int px);               /* symbols.ttf */
+int g_alto(Fuente *f);
+int g_ancho(Fuente *f, const char *s);
+/* Texto dentro de una caja (x,y,w,h): centrado en vertical por la altura de mayuscula; align 0 izq 1 centro 2 der; recorta con ... */
+void g_caja(Fuente *f, int x, int y, int w, int h, int align, const char *s, u32 c);
+/* Varias lineas por palabras; devuelve lineas dibujadas (y = arriba de la primera, paso = interlineado) */
+int g_parrafo(Fuente *f, int x, int y, int w, int paso, int align, const char *s, u32 c, int max_lineas);
+int g_lineas(Fuente *f, int w, const char *s, int max); /* cuantas lineas ocupa (sin dibujar) */
+void g_icono(unsigned cp, int cx, int cy, int px, u32 c);       /* glifo centrado en (cx,cy) */
 void g_rect(int x, int y, int w, int h, u32 c);
-void g_marco(int x, int y, int w, int h, int e, u32 c);
-void g_redondo(int x, int y, int w, int h, int r, u32 c);          /* relleno */
-void g_redondo_borde(int x, int y, int w, int h, int r, int e, u32 c, u32 relleno);
-void g_gris(const uint8_t *src, int sw, int sh, int sstride, int dx, int dy, int invertir); /* pega grises */
-u32 g_mezcla(u32 a, u32 b, int t); /* t 0..255: a->b */
-void g_flecha(int cx, int cy, int r, int dir, u32 c); /* dir 0 izq 1 der 2 arriba 3 abajo */
+void g_rr(int x, int y, int w, int h, int r, u32 c);            /* rectangulo redondeado suave */
+void g_rr_borde(int x, int y, int w, int h, int r, u32 relleno, u32 borde); /* con borde de 1 px */
+void g_rr_arriba(int x, int y, int w, int h, int r, u32 c);     /* solo esquinas de arriba redondeadas */
+void g_velo(int x, int y, int w, int h, int alfa255);           /* negro translucido */
+u32 g_mezcla(u32 a, u32 b, int t);
+/* Pega una imagen en grises (0 = tinta, 255 = papel) tenida entre papel y tinta, escalada para rellenar dw x dh (recorta lo que sobra) */
+void g_gris(const uint8_t *src, int sw, int sh, int sstride, int dx, int dy, int dw, int dh, u32 papel, u32 tinta, int r);
 #endif

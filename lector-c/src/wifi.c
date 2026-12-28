@@ -19,7 +19,7 @@ void teclado_abrir(const char *t, const char *inicial, int clave, void (*ok)(con
 static int wpa(const char *orden, char *resp, int n) {
     struct sockaddr_un a = { AF_UNIX }, b = { AF_UNIX };
     snprintf(b.sun_path, sizeof b.sun_path, "%s", SOCK_WPA);
-    snprintf(a.sun_path, sizeof a.sun_path, "/tmp/lector-c-wpa.%d", (int)getpid());
+    snprintf(a.sun_path, sizeof a.sun_path, RUTA_CONTROL("lector-c-wpa.%d"), (int)getpid());
     int s = socket(AF_UNIX, SOCK_DGRAM, 0); if (s < 0) return -1;
     unlink(a.sun_path);
     if (bind(s, (void *)&a, sizeof a) || chmod(a.sun_path, 0600) || connect(s, (void *)&b, sizeof b)) { close(s); unlink(a.sun_path); return -1; }
@@ -76,6 +76,16 @@ static int guardar_config(void) {
 
 static int nivel(int dbm) { return dbm > -55 ? 4 : dbm > -67 ? 3 : dbm > -78 ? 2 : 1; }
 
+#ifdef SIN_X
+/* Solo para las pruebas en la PC (sin wpa_supplicant): redes de ejemplo para ver la pantalla. */
+static void leer(void) {
+    static const struct { const char *n, *m; int d; } R[] = { { "Casa-5G", "[WPA2-PSK-CCMP]", -45 }, { "Vecinos_2.4", "[WPA2-PSK-CCMP]", -60 }, { "Fibertel-A1B2", "[WPA2-PSK-CCMP]", -70 },
+        { "Cafe del Centro", "[ESS]", -58 }, { "TP-Link_7C3A", "[WPA2-PSK-CCMP]", -80 }, { "Oficina", "[WPA2-PSK-CCMP]", -82 }, { "Invitados", "[ESS]", -85 } };
+    encendido = !getenv("LECTOR_WIFI_APAGADO"); snprintf(fase, sizeof fase, "COMPLETED"); snprintf(ip, sizeof ip, "192.168.1.34"); snprintf(essid, sizeof essid, "Casa-5G"); snprintf(keym, sizeof keym, "WPA2-PSK");
+    nredes = 0; if (!encendido) return;
+    for (int i = 0; i < 7; i++) { Red *r = &redes[nredes++]; memset(r, 0, sizeof *r); snprintf(r->ssid, sizeof r->ssid, "%s", R[i].n); snprintf(r->marcas, sizeof r->marcas, "%s", R[i].m); r->dbm = R[i].d; r->clave = strstr(R[i].m, "PSK") != NULL; r->conectada = i == 0; r->guardada = i == 0; r->id = -1; }
+}
+#else
 static void leer(void) {
     static char b[16384]; fase[0] = ip[0] = essid[0] = keym[0] = bssid_st[0] = 0;
     encendido = wpa("STATUS", b, sizeof b) >= 0;
@@ -126,6 +136,7 @@ static void leer(void) {
     }
 }
 
+#endif
 static void aviso_w(const char *s) { snprintf(aviso_txt, sizeof aviso_txt, "%s", s); ui_mensaje(s); }
 static void conectar(Red *r, const char *clave) {
     char o[400], b[200]; int id = r->id, nueva = 0;
@@ -156,47 +167,87 @@ static void alternar(void) {
     tick = -6; encendido = !encendido; redibujar();
 }
 
-#define RH 74
+#define RH 80
+static const char *NIVEL_TXT[5] = { "sin señal", "débil", "regular", "buena", "excelente" };
+static const char *seguridad(const Red *r) {
+    if (!r->clave) return "Abierta";
+    if (strstr(r->marcas, "SAE") && !strstr(r->marcas, "PSK")) return "WPA3";
+    if (strstr(r->marcas, "WEP")) return "WEP";
+    if (strstr(r->marcas, "RSN") || strstr(r->marcas, "WPA2")) return "WPA2";
+    return "WPA";
+}
+const char *wifi_ssid_actual(void) { return encendido && !strcmp(fase, "COMPLETED") ? essid : ""; }
+static int lista_vis(int *v) { int n = 0; for (int i = 0; i < nredes; i++) if (!redes[i].conectada) v[n++] = i; return n; }
+static Red *conectada_red(void) { for (int i = 0; i < nredes; i++) if (redes[i].conectada) return &redes[i]; return NULL; }
 static void w_dibujar(void) {
-    char b[200];
-    g_rect(0, 0, AN, AL, C_FONDO);
-    cab_dibujar("WiFi", NULL);
-    g_redondo_borde(22, 76, AN - 44, 84, 14, 2, C_LINEA, C_PANEL);
-    g_texto(F_NEG, 42, 88, encendido ? "WiFi encendido" : "WiFi apagado", C_TEXTO);
-    if (en_intento) snprintf(b, sizeof b, "Conectando a %s…", intento.ssid);
-    else if (!encendido) snprintf(b, sizeof b, "%s", aviso_txt[0] && tick < 0 ? aviso_txt : "Tocá para encenderlo");
-    else if (!strcmp(fase, "COMPLETED")) snprintf(b, sizeof b, "%s %s", ip[0] ? "Conectado a" : "Buscando dirección en", essid);
-    else snprintf(b, sizeof b, "%s", nredes ? "Tocá una red para conectarte" : "Buscando redes…");
-    g_texto_ajustado(F_PEQ, 42, 122, AN - 150, b, C_TENUE);
-    g_redondo(AN - 22 - 84, 100, 64, 36, 18, encendido ? C_TEXTO : C_LINEA);
-    g_redondo(AN - 22 - 84 + (encendido ? 32 : 4), 104, 28, 28, 14, encendido ? C_FONDO : C_TENUE);
-    int y0 = 176, vis = AL - NAV_H - y0;
-    desp.visible = vis; desp.contenido = nredes * RH; despl_limitar(&desp);
-    for (int i = 0; i < nredes; i++) {
-        int y = y0 + i * RH - desp.off; if (y + RH < y0 || y > y0 + vis) continue;
-        Red *r = &redes[i];
-        for (int k = 0; k < 4; k++) g_rect(32 + k * 8, y + 44 - k * 6, 5, 6 + k * 6, k < nivel(r->dbm) ? C_TEXTO : C_LINEA);
-        g_texto_ajustado(r->conectada ? F_NEG : F_UI, 88, y + 10, AN - 130, r->ssid, C_TEXTO);
-        g_texto(F_PEQ, 88, y + 40, r->conectada ? "Conectada" : r->guardada ? "Guardada" : r->clave ? "Con clave" : "Abierta", C_TENUE);
-        g_rect(22, y + RH - 1, AN - 44, 1, C_LINEA);
+    char b[200]; int vis[40], nv = lista_vis(vis);
+    ui_fondo(); ui_titulo("WiFi");
+    int y0 = 376, alto = NAV_Y - y0;
+    desp.visible = alto; desp.contenido = nv * RH + 16; despl_limitar(&desp);
+    if (encendido) for (int k = 0; k < nv; k++) {
+        Red *r = &redes[vis[k]]; int y = y0 + 18 + k * RH - desp.off; if (y + RH < y0 || y > NAV_Y) continue;
+        int nl = nivel(r->dbm);
+        g_caja(g_inter(19, 1), 24, y, 400, 28, 0, r->ssid, T->tx);
+        snprintf(b, sizeof b, "%s%s · Señal %s", r->guardada ? "Guardada · " : "", seguridad(r), NIVEL_TXT[nl]);
+        g_caja(g_inter(15, 0), 24, y + 30, 400, 24, 0, b, T->tx2);
+        if (r->clave) g_icono(0xF023, 520, y + 30, 18, T->tx2);
+        g_icono(0xF1EB, 556, y + 30, 22, nl >= 2 ? T->tx : T->tx2);
+        g_rect(24, y + 69, 552, 1, T->line);
     }
-    barra_despl(&desp, y0, vis);
-    nav_dibujar(-1);
+    g_rect(0, 112, AN, y0 - 112, T->bg);
+    ui_interruptor(508, 60, encendido);
+    Red *c = conectada_red();
+    ui_tarjeta(24, 128, 552, (encendido && c && !en_intento) ? 176 : 88 + 24, 16);
+    g_rr(40, 144, 56, 56, 28, T->accsoft);
+    g_icono(0xF1EB, 68, 172, 26, T->acc);
+    if (!encendido) {
+        g_caja(g_inter(22, 1), 112, 144, 440, 32, 0, "WiFi apagado", T->tx);
+        g_caja(g_inter(16, 0), 112, 176, 440, 24, 0, aviso_txt[0] && tick < 0 ? aviso_txt : "Tocá el interruptor para encenderlo", T->tx2);
+    } else if (en_intento) {
+        g_caja(g_inter(22, 1), 112, 144, 440, 32, 0, intento.ssid, T->tx);
+        g_caja(g_inter(16, 0), 112, 176, 440, 24, 0, "Conectando…", T->acc);
+    } else if (c) {
+        g_caja(g_inter(22, 1), 112, 144, 440, 32, 0, c->ssid, T->tx);
+        snprintf(b, sizeof b, "Conectado · %s", c->clave ? (strcmp(seguridad(c), "Abierta") ? "Segura" : "Abierta") : "Abierta");
+        if (c->clave) snprintf(b, sizeof b, "Conectado · Segura (%s)", seguridad(c));
+        else snprintf(b, sizeof b, "Conectado · Red abierta (sin clave)");
+        g_caja(g_inter(16, 0), 112, 176, 440, 24, 0, b, T->acc);
+        snprintf(b, sizeof b, "%s%sSeñal %s", ip, ip[0] ? " · " : "", NIVEL_TXT[nivel(c->dbm)]);
+        g_caja(g_inter(15, 0), 112, 202, 440, 24, 0, b, T->tx2);
+        boton(40, 232, 252, 56, "Detalles", B_SEC, 0, 0); boton(308, 232, 252, 56, "Olvidar", B_SEC, 0, 0);
+    } else {
+        g_caja(g_inter(22, 1), 112, 144, 440, 32, 0, "Sin conexión", T->tx);
+        g_caja(g_inter(16, 0), 112, 176, 440, 24, 0, nredes ? "Elegí una red de la lista" : "Buscando redes…", T->tx2);
+    }
+    if (encendido) {
+        g_caja(g_inter(20, 1), 24, 316, 300, 56, 0, "Redes disponibles", T->tx);
+        g_caja(g_inter(18, 1), 470, 316, 70, 56, 0, "Buscar", T->acc);
+        g_icono(0xF021, 450, 344, 20, T->acc);
+    }
+    nav_dibujar(4);
 }
 static void w_tocar(int x, int y) {
     if (nav_tocar(x, y)) return;
-    if (y >= 76 && y < 160) { if (!en_intento) alternar(); return; }
-    if (!encendido || en_intento || y < 176) return;
-    int i = (y - 176 + desp.off) / RH; if (i < 0 || i >= nredes) return;
-    Red *r = &redes[i]; elegida = *r;
-    if (r->guardada) {
-        if (r->conectada) ui_confirmar(r->clave ? "Estás conectado a esta red. ¿Olvidarla?" : "Conectado a una red abierta. ¿Desconectar y olvidarla?", r->clave ? "Olvidar" : "Desconectar", olvidar_si);
-        else ui_confirmar("Red guardada: ¿conectar?", "Conectar", conectar_guardada);
-    } else if (strstr(r->marcas, "WEP") || (strstr(r->marcas, "EAP") && !strstr(r->marcas, "PSK"))) aviso_w("Ese tipo de red no está soportado");
+    if (y >= 48 && y < 112 && x >= 480) { if (!en_intento) alternar(); return; }
+    if (!encendido || en_intento) return;
+    Red *c = conectada_red();
+    if (c && y >= 232 && y < 288) {
+        elegida = *c;
+        if (x >= 308) ui_confirmar(c->clave ? "Estás conectado a esta red. ¿Olvidarla?" : "Conectado a una red abierta. ¿Desconectar y olvidarla?", c->clave ? "Olvidar" : "Desconectar", olvidar_si);
+        else if (x < 292) { char t[260]; snprintf(t, sizeof t, "Red: %s\nDirección: %s\nSeguridad: %s\nSeñal: %d dBm", c->ssid, ip[0] ? ip : "sin asignar", seguridad(c), c->dbm); ui_dialogo(0xF1EB, "Detalles de la red", t, "Cerrar", NULL, NULL, NULL); }
+        return;
+    }
+    if (y >= 316 && y < 372 && x >= 400) { char b[100]; wpa("SCAN", b, sizeof b); leer(); aviso_w("Buscando redes…"); return; }
+    if (y < 376 || y >= NAV_Y) return;
+    int vis[40], nv = lista_vis(vis), k = (y - 376 - 18 + desp.off) / RH;
+    if (y - 376 - 18 + desp.off < 0 || k < 0 || k >= nv) return;
+    Red *r = &redes[vis[k]]; elegida = *r;
+    if (r->guardada) ui_confirmar("Red guardada: ¿conectar?", "Conectar", conectar_guardada);
+    else if (strstr(r->marcas, "WEP") || (strstr(r->marcas, "EAP") && !strstr(r->marcas, "PSK"))) aviso_w("Ese tipo de red no está soportado");
     else if (strstr(r->marcas, "SAE") && !strstr(r->marcas, "PSK")) aviso_w("Esa red exige WPA3 y la tablet no lo soporta");
     else if (r->clave) { char t[120]; snprintf(t, sizeof t, "Clave de %s", r->ssid); teclado_abrir(t, "", 1, clave_ok, NULL); }
     else {
-        int gemela = 0; for (int k = 0; k < nredes; k++) if (redes[k].clave && !strcmp(redes[k].ssid, r->ssid)) gemela = 1;
+        int gemela = 0; for (int j = 0; j < nredes; j++) if (redes[j].clave && !strcmp(redes[j].ssid, r->ssid)) gemela = 1;
         ui_confirmar(gemela ? "ATENCIÓN: hay una red protegida con este mismo nombre y esta es ABIERTA: podría ser una red falsa. ¿Conectar igual?"
                             : "Red abierta, sin clave: lo que envíes puede ser visto por otros. ¿Conectar?", gemela ? "Conectar igual" : "Conectar", conectar_abierta);
     }

@@ -15,10 +15,11 @@ typedef struct {
 } Reg;
 extern Reg hist[MAXH];
 extern int nhist;
-typedef struct { int em, oscuro, margen, brillo; } Ajustes;
+typedef struct { int em, oscuro, margen, brillo, letra; } Ajustes; /* oscuro: 0 papel, 1 noche amber, 2 automatico; letra: 0 serif 1 sans 2 mono */
 extern Ajustes aj;
 
 void est_cargar(void);
+int est_noche(void);                       /* tema efectivo (resuelve el automatico: noche de 20:00 a 07:00) */
 Reg *est_buscar(const char *ruta);
 Reg *est_tocar(const char *ruta);          /* lo crea o lo sube al primero */
 void est_guardar_hist(void);

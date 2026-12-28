@@ -29,3 +29,13 @@
   (kill -9, caida) un perfil abierto puede quedar **solo en memoria** de wpa_supplicant hasta que se reinicie la red; en disco no llega
   (salvo que otro programa haga SAVE_CONFIG). No se toco `t_red.c`/`red-evento`.
 - Redes con varios AP: se muestra el AP en uso (BSSID del STATUS) o el de mas senal.
+
+## Diseño visual (Fase 3) — implementado según `DISENO-UI.md`
+
+- Paleta Papel / Noche ámbar (Ajustes: Papel, Noche, Automático 20:00–07:00), Inter + DejaVu Serif (lectura: Serif/Sans/Mono, 7 tamaños 17–33 px), iconos de `symbols.ttf`, formas con bordes suaves, texto sin hinting.
+- Pantallas: Inicio, Biblioteca (grilla/lista, búsqueda con teclado, filtros; portadas de libros sin abrir creadas por un proceso hijo con `nice 19`), Lectura (solo texto; centro = barras; hoja de ajustes; índice + marcadores; búsqueda de texto), Escuchar (Audiolibros/Música, Retomar, reproductor con velocidad, temporizador de sueño y volumen), Historial (libros y audio), WiFi, Ajustes, diálogo Apagar/Reiniciar.
+- Diseñadas aquí (no estaban en las maquetas, mismos componentes): **teclado en pantalla** (campo + 4 filas, ⇧, ⌫, 123, OK; cerrar con ×), **pestaña Música** (misma pantalla que Audiolibros con el selector segmentado), **marco de Navegador/Archivos/Terminal** (pantalla «Abriendo …» mientras arranca la ventana externa).
+- Añadidos que el diseño no tenía: control de volumen en el reproductor; «Volver a KOReader» en Ajustes.
+- Archivos de control: todo bajo `RUTA_CONTROL` = `/run/tableta/` (incluye `musica.sock` y el socket cliente de wpa).
+- Límites: el historial de audio no tiene fecha (se ordena por el archivo de posiciones); el «Retomar»/mini reproductor toma lo que suena o la última posición guardada; las portadas de EPUB son la primera página renderizada.
+- Pruebas solo en PC (`pc-probar.sh`, variables `LECTOR_HORA/BAT/POS`); capturas en `~/.cache/lector-c-prueba/capturas` (fuera del repo).

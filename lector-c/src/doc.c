@@ -8,32 +8,52 @@ struct Doc {
     fz_context *ctx;
     fz_document *d;
     int aw, ah, lw, em, reflujo, npag;
-    char titulo[256];
+    char titulo[256], autor[160];
 };
 
-static const char *CSS = "body{margin:0;padding:0} p{margin-top:0.3em;margin-bottom:0.3em;text-align:justify} "
-                         "img{max-width:100%}";
+static const char *FAM[3] = { "'DejaVu Serif',serif", "'DejaVu Sans',sans-serif", "'DejaVu Sans Mono',monospace" };
+static char CSS[1000];
+/* Fuentes de lectura: MuPDF las pide por nombre; se cargan de /usr/share/fonts/dejavu (o $LECTOR_FUENTES_LECTURA en la PC). */
+static fz_font *cargar_fuente(fz_context *ctx, const char *nombre, int negrita, int cursiva, int exacta) {
+    (void)exacta;
+    const char *dir = getenv("LECTOR_FUENTES_LECTURA"); if (!dir) dir = "/usr/share/fonts/dejavu";
+    const char *base = NULL;
+    if (strstr(nombre, "Mono")) base = negrita ? (cursiva ? "DejaVuSansMono-BoldOblique" : "DejaVuSansMono-Bold") : (cursiva ? "DejaVuSansMono-Oblique" : "DejaVuSansMono");
+    else if (strstr(nombre, "Sans") || strstr(nombre, "Arial") || strstr(nombre, "Helvetica")) base = negrita ? (cursiva ? "DejaVuSans-BoldOblique" : "DejaVuSans-Bold") : (cursiva ? "DejaVuSans-Oblique" : "DejaVuSans");
+    else if (strstr(nombre, "Serif") || strstr(nombre, "serif") || strstr(nombre, "Times") || strstr(nombre, "Georgia") || strstr(nombre, "Garamond")) base = negrita ? (cursiva ? "DejaVuSerif-BoldItalic" : "DejaVuSerif-Bold") : (cursiva ? "DejaVuSerif-Italic" : "DejaVuSerif");
+    if (!base) return NULL;
+    char r[400]; snprintf(r, sizeof r, "%s/%s.ttf", dir, base);
+    fz_font *f = NULL;
+    fz_try(ctx) f = fz_new_font_from_file(ctx, NULL, r, 0, 0);
+    fz_catch(ctx) f = NULL;
+    return f;
+}
 
-Doc *doc_abrir(const char *ruta, int ancho, int alto, int margen, int em) {
+Doc *doc_abrir(const char *ruta, int ancho, int alto, int margen, int em, int familia) {
     Doc *d = calloc(1, sizeof *d);
     if (!d) return NULL;
     d->aw = ancho; d->ah = alto; d->em = em; d->lw = ancho - 2 * margen;
+    snprintf(CSS, sizeof CSS, "@page{margin:0} html,body,p,div,li,span,td,h1,h2,h3,h4,h5,h6,blockquote{font-family:%s !important} body{margin:0 !important;padding:0 !important} "
+             "body,div,p,blockquote,dd,dl,li,section,article{margin-left:0 !important;margin-right:0 !important;padding-left:0 !important;padding-right:0 !important} p,div,li,blockquote{text-indent:0 !important;text-align:justify !important;line-height:1.57 !important} "
+             "p{margin-top:0.25em;margin-bottom:0.25em} img{max-width:100%%}", FAM[familia >= 0 && familia < 3 ? familia : 0]);
     d->ctx = fz_new_context(NULL, NULL, 12 << 20); /* cache de 12 MB: la tableta tiene 1 GB */
     if (!d->ctx) { free(d); return NULL; }
     fz_try(d->ctx) {
         fz_register_document_handlers(d->ctx);
+        fz_install_load_system_font_funcs(d->ctx, cargar_fuente, NULL, NULL);
 #if FZ_VERSION_MAJOR == 1 && FZ_VERSION_MINOR < 28
-        fz_set_use_document_css(d->ctx, 1); fz_set_user_css(d->ctx, CSS);
+        fz_set_use_document_css(d->ctx, !getenv("LECTOR_SIN_CSS_DOC")); fz_set_user_css(d->ctx, CSS);
         d->d = fz_open_document(d->ctx, ruta);
 #else
         d->d = fz_open_document(d->ctx, ruta);
-        fz_style_document(d->ctx, d->d, 1, CSS);
+        fz_style_document(d->ctx, d->d, !getenv("LECTOR_SIN_CSS_DOC"), CSS);
 #endif
         d->reflujo = fz_is_document_reflowable(d->ctx, d->d);
         if (d->reflujo) fz_layout_document(d->ctx, d->d, (float)d->lw, (float)alto, (float)em);
         d->npag = fz_count_pages(d->ctx, d->d);
         d->titulo[0] = 0;
         fz_lookup_metadata(d->ctx, d->d, FZ_META_INFO_TITLE, d->titulo, sizeof d->titulo);
+        d->autor[0] = 0; fz_lookup_metadata(d->ctx, d->d, FZ_META_INFO_AUTHOR, d->autor, sizeof d->autor);
     } fz_catch(d->ctx) {
         fprintf(stderr, "doc: no abre %s: %s\n", ruta, fz_caught_message(d->ctx));
         if (d->d) fz_drop_document(d->ctx, d->d);
@@ -53,6 +73,7 @@ void doc_cerrar(Doc *d) {
 int doc_reflujo(Doc *d) { return d->reflujo; }
 int doc_paginas(Doc *d) { return d->npag; }
 const char *doc_titulo(Doc *d) { return d->titulo; }
+const char *doc_autor(Doc *d) { return d->autor; }
 
 void doc_maquetar(Doc *d, int em) {
     if (!d->reflujo) return;
@@ -169,4 +190,16 @@ long doc_rss_kb(void) {
     FILE *f = fopen("/proc/self/statm", "r"); long a = 0, r = 0;
     if (f) { if (fscanf(f, "%ld %ld", &a, &r) != 2) r = 0; fclose(f); }
     return r * 4;
+}
+
+/* Busca el texto en las paginas siguientes a "desde" (y da la vuelta); devuelve la pagina o -1. */
+int doc_buscar(Doc *d, int desde, const char *aguja) {
+    fz_context *c = d->ctx; int res = -1;
+    for (int k = 1; k <= d->npag && res < 0; k++) {
+        int n = (desde + k) % d->npag; fz_quad q[1]; int hit = 0;
+        fz_try(c) { hit = fz_search_page_number(c, d->d, n, aguja, NULL, q, 1); }
+        fz_catch(c) { hit = 0; }
+        if (hit > 0) res = n;
+    }
+    return res;
 }

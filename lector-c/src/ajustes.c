@@ -1,64 +1,75 @@
-/* Ajustes: brillo, tema, letra, margenes, WiFi, volver a KOReader, apagar y reiniciar. */
+/* Ajustes: brillo, tema, sistema (WiFi, almacenamiento, bateria), apagar y volver a KOReader (ver DISENO-UI.md). */
 #include "ui.h"
-#include "estado.h"
 #include "doc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/statvfs.h>
 #include <unistd.h>
 
-void menu_energia(void);
-void menu_reiniciar(void);
-#define SX 40
-#define SW (AN - 80)
+const char *wifi_ssid_actual(void);
 static int brillo_arr;
-
-static void slider(int x, int y, int w, double v) {
-    g_redondo(x, y + 8, w, 6, 3, C_LINEA);
-    int a = (int)(w * v); if (a < 6) a = 6;
-    g_redondo(x, y + 8, a, 6, 3, C_TEXTO);
-    g_redondo(x + (int)(w * v) - 14, y - 3, 28, 28, 14, C_TEXTO);
-    g_redondo(x + (int)(w * v) - 10, y + 1, 20, 20, 10, C_FONDO);
-}
-static void fila(int y, const char *t) { g_texto(F_PEQ, 40, y, t, C_TENUE); }
 
 static void a_dibujar(void) {
     char b[100];
-    g_rect(0, 0, AN, AL, C_FONDO);
-    cab_dibujar("Ajustes", NULL);
-    fila(90, "BRILLO"); slider(SX, 126, SW, (aj.brillo - 1) / 254.0);
-    snprintf(b, sizeof b, "%d", aj.brillo); g_texto(F_PEQ, AN - 40 - g_ancho(F_PEQ, b), 90, b, C_TEXTO);
-    fila(184, "TEMA");
-    boton(40, 214, 250, 56, "Claro", !aj.oscuro); boton(AN - 40 - 250, 214, 250, 56, "Oscuro", aj.oscuro);
-    fila(298, "TAMAÑO DE LETRA (EPUB)");
-    boton(40, 328, 120, 56, "A −", 0); boton(AN - 160, 328, 120, 56, "A +", 0);
-    snprintf(b, sizeof b, "%d", aj.em); g_texto_c(F_GRANDE, AN / 2, 336, b, C_TEXTO);
-    fila(412, "MÁRGENES (EPUB)");
-    boton(40, 442, 120, 56, "−", 0); boton(AN - 160, 442, 120, 56, "+", 0);
-    snprintf(b, sizeof b, "%d px", aj.margen); g_texto_c(F_UI, AN / 2, 457, b, C_TEXTO);
-    fila(526, "SISTEMA");
-    boton(40, 556, 250, 56, "WiFi", 0); boton(AN - 40 - 250, 556, 250, 56, "Música", 0);
-    boton(40, 626, 250, 56, "Reiniciar", 0); boton(AN - 40 - 250, 626, 250, 56, "Apagar", 0);
-    boton(40, 696, AN - 80, 56, "Volver a KOReader", 0);
-    snprintf(b, sizeof b, "Memoria de este lector: %ld MB", doc_rss_kb() / 1024);
-    g_texto(F_MINI, 40, 776, b, C_TENUE);
-    nav_dibujar(3);
+    ui_fondo(); ui_titulo("Ajustes");
+    g_caja(g_inter(15, 1), 24, 112, 300, 24, 0, "PANTALLA", T->tx2);
+    ui_tarjeta(24, 144, 552, 312, 16);
+    g_caja(g_inter(18, 1), 44, 156, 300, 32, 0, "Brillo", T->tx);
+    snprintf(b, sizeof b, "%d %%", aj.brillo * 100 / 255); g_caja(g_inter(17, 0), 436, 156, 120, 32, 2, b, T->tx2);
+    g_icono(0xF185, 56, 224, 14, T->tx2); g_icono(0xF185, 544, 224, 26, T->tx2);
+    ui_deslizante(80, 224, 440, (aj.brillo - 1) / 254.0);
+    g_rect(25, 256, 550, 1, T->line); g_rect(25, 344, 550, 1, T->line);
+    g_caja(g_inter(18, 1), 44, 262, 360, 32, 0, "Noche ámbar automática", T->tx);
+    g_caja(g_inter(15, 0), 44, 292, 360, 24, 0, "De 20:00 a 07:00", T->tx2);
+    ui_interruptor(492, 278, aj.oscuro == 2);
+    g_caja(g_inter(18, 1), 44, 352, 300, 32, 0, "Tema", T->tx);
+    const char *tn[3] = { "Papel", "Noche", "Automático" };
+    ui_segmentos(44, 392, 512, tn, 3, aj.oscuro);
+    g_caja(g_inter(15, 1), 24, 480, 300, 24, 0, "SISTEMA", T->tx2);
+    ui_tarjeta(24, 512, 552, 288, 16);
+    struct statvfs sv; char libre[40] = "—";
+    if (!statvfs(LIBROS, &sv)) snprintf(libre, sizeof libre, "%.1f GB libres", (double)sv.f_bavail * sv.f_frsize / 1073741824.0);
+    for (char *c = libre; *c; c++) if (*c == '.') *c = ',';
+    char bat[16]; int bt = ui_bateria(); if (bt >= 0) snprintf(bat, sizeof bat, "%d %%", bt); else snprintf(bat, sizeof bat, "—");
+    const char *ss = wifi_ssid_actual();
+    const char *rot[4] = { "WiFi", "Almacenamiento", "Batería", "Acerca de la tableta" };
+    const char *val[4] = { ss[0] ? ss : "Sin conexión", libre, bat, "Lenovo Tab M7" };
+    unsigned ico[4] = { 0xF1EB, 0xF07B, 0xF240, 0xF013 };
+    for (int i = 0; i < 4; i++) {
+        int y = 512 + i * 72;
+        g_icono(ico[i], 56, y + 36, 22, T->tx2);
+        g_caja(g_inter(18, 1), 88, y, 280, 72, 0, rot[i], T->tx);
+        g_caja(g_inter(16, 0), 330, y, 190, 72, 2, val[i], T->tx2);
+        g_icono(0xF054, 546, y + 36, 16, T->tx);
+        if (i < 3) g_rect(88, y + 71, 464, 1, T->line);
+    }
+    boton(24, 832, 552, 56, "Apagar o reiniciar", B_SEC, 0xF011, 0);
+    boton(24, 896, 552, 48, "Volver a KOReader", B_TEXTO, 0, 0);
+    nav_dibujar(4);
 }
 static void korea_si(void) { remove("/root/.usar-lector-c"); ui_salir(0); }
 static void a_tocar(int x, int y) {
     if (nav_tocar(x, y)) return;
-    if (y >= 214 && y < 270) { aj.oscuro = x > AN / 2; g_tema(aj.oscuro); est_guardar_aj(); }
-    else if (y >= 328 && y < 384) { if (x < 200 && aj.em > 12) aj.em -= 2; else if (x > AN - 200 && aj.em < 48) aj.em += 2; est_guardar_aj(); }
-    else if (y >= 442 && y < 498) { if (x < 200 && aj.margen > 0) aj.margen -= 10; else if (x > AN - 200 && aj.margen < 80) aj.margen += 10; est_guardar_aj(); }
-    else if (y >= 556 && y < 612) { if (x < AN / 2) ir(&P_wifi); else ir(&P_musica); }
-    else if (y >= 626 && y < 682) { if (x < AN / 2) menu_reiniciar(); else menu_energia(); }
-    else if (y >= 696 && y < 752) ui_confirmar("¿Volver a KOReader? Se reinicia la sesión de lectura.", "Volver", korea_si);
+    if (y >= 140 && y < 250) { double v = (x - 80) / 440.0; if (v < 0) v = 0; if (v > 1) v = 1; est_poner_brillo(1 + (int)(v * 254)); return; }
+    if (y >= 262 && y < 320 && x >= 380) { aj.oscuro = aj.oscuro == 2 ? 0 : 2; g_tema(est_noche()); est_guardar_aj(); return; }
+    if (y >= 392 && y < 448 && x >= 44 && x < 556) { int k = (x - 48) / 168; if (k > 2) k = 2; if (k < 0) k = 0; aj.oscuro = k; g_tema(est_noche()); est_guardar_aj(); return; }
+    if (y >= 512 && y < 800) {
+        switch ((y - 512) / 72) {
+        case 0: ir(&P_wifi); break;
+        case 3: { char t[200]; snprintf(t, sizeof t, "Lector propio (lector-c). Memoria en uso: %ld MB.", doc_rss_kb() / 1024);
+                  ui_dialogo(0xF013, "Lenovo Tab M7", t, "Cerrar", NULL, NULL, NULL); } break;
+        }
+        return;
+    }
+    if (y >= 832 && y < 888) { menu_energia(); return; }
+    if (y >= 896 && y < 944) ui_dialogo(0xF02D, "¿Volver a KOReader?", "Se reinicia la sesión de lectura.", "Volver", korea_si, NULL, NULL);
 }
 static void a_arr(int x, int y, int dx, int dy, int fase) {
-    if (fase == 0) brillo_arr = (y - dy >= 110 && y - dy < 170);
-    if (!brillo_arr) return;
-    double v = (x - SX) / (double)SW; if (v < 0) v = 0; if (v > 1) v = 1;
-    est_poner_brillo(1 + (int)(v * 254));
     (void)dx;
+    if (fase == 0) brillo_arr = (y - dy >= 190 && y - dy < 260);
+    if (!brillo_arr) return;
+    double v = (x - 80) / 440.0; if (v < 0) v = 0; if (v > 1) v = 1;
+    est_poner_brillo(1 + (int)(v * 254));
 }
 Pantalla P_ajustes = { a_dibujar, a_tocar, a_arr, NULL, NULL, NULL };

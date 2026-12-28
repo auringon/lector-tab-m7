@@ -1,76 +1,82 @@
-/* Teclado en pantalla propio (para claves de WiFi y busquedas). Pantalla completa: campo arriba, teclas abajo. */
+/* Teclado en pantalla propio (para claves de WiFi y busquedas). Campo arriba, teclas abajo (ver ESTADO.md, "Teclado"). */
 #include "ui.h"
 #include <string.h>
 #include <stdio.h>
 
-#define KY (AL - 430)
+#define KY 696          /* arriba de la primera fila */
+#define KP 72           /* paso entre filas */
 static char titulo[80], texto[128]; static int oculto, mayus, simbolos, largo;
 static void (*cb_ok)(const char *); static void (*cb_no)(void); static const Pantalla *previa;
 
 static const char *F1[2] = { "qwertyuiop", "1234567890" };
 static const char *F2[2] = { "asdfghjklñ", "-/:;()$&@\"" };
 static const char *F3[2] = { "zxcvbnm", ".,?!'#%*+=" };
-#define NT 10
-static int KW = AN / NT;
+#define CW 58.4
 
-static void tecla_rect(int fila, int col, int *x, int *y, int *w, int *h, int nf) {
-    (void)nf;
-    *x = col * KW; *y = KY + 40 + fila * 76; *w = KW; *h = 70;
-    if (fila == 2) { *x = KW + col * KW; }
-}
-static void tecla(int x, int y, int w, int h, const char *t, int fuerte) {
-    g_redondo(x + 3, y + 3, w - 6, h - 6, 10, fuerte ? C_TEXTO : C_PANEL);
-    { Fuente *f = g_ancho(F_NEG, t) > w - 8 ? F_PEQ : F_NEG; g_texto_c(f, x + w / 2, y + (h - g_alto(f)) / 2, t, fuerte ? C_FONDO : C_TEXTO); }
+static int ulen(unsigned char b) { return b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1; }
+/* x de la tecla col de la fila f; ancho 54 */
+static int kx(int fila, int col) { return (int)(8 + (fila == 2 ? 1.5 * CW : 0) + col * CW + 2); }
+static void tecla(int x, int y, int w, int h, const char *t, unsigned ico, int tipo) { /* tipo 0 normal, 1 funcion, 2 principal */
+    u32 fondo = tipo == 2 ? T->acc : tipo == 1 ? T->line : T->card;
+    g_rr_borde(x, y, w, h, 12, fondo, tipo == 2 ? T->acc : T->line);
+    u32 c = tipo == 2 ? T->onacc : T->tx;
+    if (ico) g_icono(ico, x + w / 2, y + h / 2, 22, c);
+    else g_caja(g_inter(g_ancho(g_inter(22, 0), t) > w - 10 ? 17 : 22, tipo != 0), x, y, w, h, 1, t, c);
 }
 static void k_dibujar(void) {
-    g_rect(0, 0, AN, AL, C_FONDO);
-    cab_dibujar(titulo, NULL);
-    g_redondo_borde(22, 120, AN - 44, 70, 12, 2, C_TEXTO, C_FONDO);
-    char v[140]; int n = (int)strlen(texto);
-    if (oculto && n) { for (int i = 0; i < n && i < 100; i++) v[i] = '*'; v[n < 100 ? n : 100] = 0; } else snprintf(v, sizeof v, "%s", texto);
-    int w = g_ancho(F_UI, v), x = 38; if (w > AN - 100) x = AN - 62 - w;
-    g_texto(F_UI, x, 140, v, C_TEXTO); g_rect(x + w + 2, 138, 2, 30, C_TEXTO);
-    int s = simbolos;
-    const char *r[3] = { F1[s], F2[s], F3[s] };
-    for (int f = 0; f < 3; f++) for (int c = 0; r[f][c] || (f == 1 && 0); ) {
-        /* caracteres UTF-8 (la enie): avanzar por codepoint */
-        unsigned char b = (unsigned char)r[f][c]; int l = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1;
-        char t[8]; memcpy(t, r[f] + c, l); t[l] = 0;
-        int col = 0; for (int k = 0; k < c; ) { unsigned char bb = (unsigned char)r[f][k]; k += bb >= 0xf0 ? 4 : bb >= 0xe0 ? 3 : bb >= 0xc0 ? 2 : 1; col++; }
-        int tx, ty, tw, th; tecla_rect(f, col, &tx, &ty, &tw, &th, 0);
-        if (mayus && !s && l == 1) t[0] -= 32;
-        tecla(tx, ty, tw, th, t, 0); c += l;
+    ui_fondo();
+    g_icono(0xF00D, 36, 76, 22, T->tx);
+    g_caja(g_inter(18, 1), 80, 48, 440, 56, 1, titulo, T->tx);
+    g_rr_borde(24, 112, 552, 72, 12, T->card, T->acc); g_rr_borde(25, 113, 550, 70, 11, T->card, T->acc);
+    int n = (int)strlen(texto), w, x = 44;
+    if (oculto) {
+        int pts = 0; for (int i = 0; i < n; ) { i += ulen((unsigned char)texto[i]); pts++; }
+        int mx = (552 - 40 - 4) / 18; int ini = pts > mx ? pts - mx : 0;
+        for (int i = ini; i < pts; i++) g_rr(x + (i - ini) * 18, 142, 12, 12, 6, T->tx);
+        w = (pts - ini) * 18;
+    } else {
+        Fuente *f = g_inter(22, 0); w = g_ancho(f, texto);
+        if (w > 552 - 40 - 6) x = 576 - 20 - 6 - w;
+        g_caja(f, x, 112, w + 4, 72, 0, texto, T->tx);
     }
-    tecla(0, KY + 40 + 2 * 76, KW, 70, "", mayus);
-    g_flecha(KW / 2, KY + 40 + 2 * 76 + 35, 12, 2, mayus ? C_FONDO : C_TEXTO);
-    tecla(AN - KW, KY + 40 + 2 * 76, KW, 70, "", 0);
-    g_flecha(AN - KW / 2 - 6, KY + 40 + 2 * 76 + 35, 12, 0, C_TEXTO); g_rect(AN - KW / 2 - 4, KY + 40 + 2 * 76 + 33, 18, 4, C_TEXTO);
-    int y = KY + 40 + 3 * 76;
-    tecla(3, y, 100, 70, simbolos ? "abc" : "123", 0);
-    tecla(103, y, AN - 103 - 200 - 3, 70, "espacio", 0);
-    tecla(AN - 203, y, 100, 70, "Cancelar", 0); tecla(AN - 103, y, 100, 70, "OK", 1);
+    g_rect(x + w + 3, 132, 2, 32, T->acc);
+    g_rect(0, KY - 8, AN, AL - KY + 8, T->surf); g_rect(0, KY - 8, AN, 1, T->line);
+    const char *r[3] = { F1[simbolos], F2[simbolos], F3[simbolos] };
+    for (int f = 0; f < 3; f++) for (int c = 0, col = 0; r[f][c]; col++) {
+        int l = ulen((unsigned char)r[f][c]); char t[8]; memcpy(t, r[f] + c, l); t[l] = 0;
+        if (mayus && !simbolos && l == 1) t[0] -= 32;
+        else if (mayus && !simbolos && !memcmp(t, "ñ", 2)) memcpy(t, "Ñ", 3);
+        tecla(kx(f, col), KY + f * KP, 54, 64, t, 0, 0); c += l;
+    }
+    tecla(10, KY + 2 * KP, 84, 64, "", 0xF062, mayus ? 2 : 1);
+    tecla(kx(2, 7), KY + 2 * KP, 84, 64, "", 0xF177, 1);
+    int y = KY + 3 * KP;
+    tecla(10, y, 92, 64, simbolos ? "abc" : "123", 0, 1);
+    tecla(108, y, 600 - 108 - 10 - 134, 64, "espacio", 0, 0);
+    tecla(600 - 10 - 128, y, 128, 64, "OK", 0, 2);
 }
+static void salir_teclado(void (*f)(const char *), int ok) { void (*no)(void) = cb_no; ir(previa); if (ok) { if (f) f(texto); } else if (no) no(); }
 static void k_tocar(int x, int y) {
-    if (y < KY + 40) return;
-    int fila = (y - KY - 40) / 76;
+    if (y < 112 && x < 80 && y > 40) { salir_teclado(NULL, 0); return; }
+    if (y < KY - 8) return;
+    int fila = (y - KY) / KP; if (fila < 0 || fila > 3 || (y - KY) % KP >= 66) return;
     if (fila == 3) {
-        if (x < 103) { simbolos = !simbolos; return; }
-        if (x >= AN - 103) { ir(previa); if (cb_ok) cb_ok(texto); return; }
-        if (x >= AN - 203) { ir(previa); if (cb_no) cb_no(); return; }
+        if (x < 104) { simbolos = !simbolos; return; }
+        if (x >= 600 - 140) { salir_teclado(cb_ok, 1); return; }
         if (largo < 120) { texto[largo++] = ' '; texto[largo] = 0; }
         return;
     }
-    if (fila > 2) return;
-    if (fila == 2 && x >= AN - KW) { if (largo) { do largo--; while (largo > 0 && (texto[largo] & 0xc0) == 0x80); texto[largo] = 0; } return; }
-    if (fila == 2 && x < KW) { mayus = !mayus; return; }
+    if (fila == 2 && x < 98) { mayus = !mayus; return; }
+    if (fila == 2 && x >= kx(2, 7) - 2) { if (largo) { do largo--; while (largo > 0 && (texto[largo] & 0xc0) == 0x80); texto[largo] = 0; } return; }
     const char *r[3] = { F1[simbolos], F2[simbolos], F3[simbolos] };
-    int col = fila == 2 ? (x - KW) / KW : x / KW; if (fila == 2 && x < KW) return;
+    int col = (int)((x - 8 - (fila == 2 ? 1.5 * CW : 0)) / CW); if (col < 0) return;
     const char *p = r[fila]; int k = 0;
-    while (*p && k < col) { unsigned char bb = (unsigned char)*p; p += bb >= 0xf0 ? 4 : bb >= 0xe0 ? 3 : bb >= 0xc0 ? 2 : 1; k++; }
-    if (!*p || col < 0) return;
-    unsigned char b = (unsigned char)*p; int l = b >= 0xf0 ? 4 : b >= 0xe0 ? 3 : b >= 0xc0 ? 2 : 1;
+    while (*p && k < col) { p += ulen((unsigned char)*p); k++; }
+    if (!*p) return;
+    int l = ulen((unsigned char)*p);
     if (largo + l > 120) return;
-    memcpy(texto + largo, p, l); if (mayus && !simbolos && l == 1) texto[largo] -= 32;
+    memcpy(texto + largo, p, l);
+    if (mayus && !simbolos) { if (l == 1) texto[largo] -= 32; else if (!memcmp(p, "ñ", 2)) memcpy(texto + largo, "Ñ", 2); }
     largo += l; texto[largo] = 0;
     if (mayus) mayus = 0;
 }

@@ -11,4 +11,4 @@ MU=${MUPDF:-$P/mu/root}; ARQ=$MU/usr/lib/x86_64-linux-gnu
 gcc -O1 -g -Wall -Wno-unused-result -Wno-format-truncation -Wno-misleading-indentation -DSIN_X -I"$MU/usr/include" $(pkg-config --cflags freetype2) \
   -o "$P/lector-c-pc" $(ls "$D"/src/*.c | grep -v prueba) -L"$ARQ" -l:libmupdf.so.27.0 $(pkg-config --libs freetype2) -lm -Wl,-rpath,"$ARQ" || exit 1
 [ $# -ge 1 ] || exit 0
-cd "$P" && env LECTOR_GUION="$1" LECTOR_LIBROS="$P/libros" LECTOR_CONF="$P/conf" LECTOR_FUENTES="$P/fuentes" LD_LIBRARY_PATH="$ARQ" "$P/lector-c-pc"
+cd "$P" && env ${LECTOR_SIN_CSS_DOC:+LECTOR_SIN_CSS_DOC=1} LECTOR_POS="$P/pos.tsv" LECTOR_HORA="${LECTOR_HORA:-21:47}" LECTOR_BAT="${LECTOR_BAT:-86}" LECTOR_FUENTES_LECTURA="$P/fuentes" LECTOR_GUION="$1" LECTOR_LIBROS="$P/libros" LECTOR_CONF="$P/conf" LECTOR_FUENTES="$P/fuentes" LD_LIBRARY_PATH="$ARQ" "$P/lector-c-pc"

@@ -9,7 +9,7 @@
 
 Reg hist[MAXH];
 int nhist;
-Ajustes aj = { 22, 1, 20, 0 };
+Ajustes aj = { 23, 0, 0, 0, 0 };
 const char *LIBROS = "/root/libros";
 char DIRCONF[200] = "/root/.config/lector-c";
 #define DIR DIRCONF
@@ -27,7 +27,7 @@ static void w_hist(FILE *o) {
         fprintf(o, "%s\t%ld\t%d\t%d\t%d\t%ld\t%.6f\t%d\n", hist[i].ruta, hist[i].t, hist[i].pagina, hist[i].total, hist[i].em,
                 hist[i].marca, hist[i].pct, hist[i].importado);
 }
-static void w_aj(FILE *o) { fprintf(o, "em=%d\noscuro=%d\nmargen=%d\n", aj.em, aj.oscuro, aj.margen); }
+static void w_aj(FILE *o) { fprintf(o, "em=%d\noscuro=%d\nmargen=%d\nletra=%d\n", aj.em, aj.oscuro, aj.margen, aj.letra); }
 void est_guardar_hist(void) { escribir_atomico("historial.tsv", w_hist); }
 void est_guardar_aj(void) { escribir_atomico("ajustes.txt", w_aj); }
 
@@ -53,6 +53,10 @@ static void importar_koreader(void) {
     fclose(f);
 }
 
+int est_noche(void) {
+    if (aj.oscuro == 2) { time_t t = time(NULL); struct tm *m = localtime(&t); return m->tm_hour >= 20 || m->tm_hour < 7; }
+    return aj.oscuro == 1;
+}
 void est_cargar(void) {
     char b[300]; const char *e;
     if ((e = getenv("LECTOR_LIBROS"))) LIBROS = e;
@@ -62,7 +66,8 @@ void est_cargar(void) {
     ruta_de(b, sizeof b, "ajustes.txt");
     FILE *f = fopen(b, "r");
     if (f) { char l[100]; int v; while (fgets(l, sizeof l, f)) {
-        if (sscanf(l, "em=%d", &v) == 1 && v >= 12 && v <= 60) aj.em = v;
+        if (sscanf(l, "em=%d", &v) == 1 && v >= 17 && v <= 33) aj.em = v;
+        if (sscanf(l, "letra=%d", &v) == 1 && v >= 0 && v <= 2) aj.letra = v;
         if (sscanf(l, "oscuro=%d", &v) == 1) aj.oscuro = v;
         if (sscanf(l, "margen=%d", &v) == 1 && v >= 0 && v <= 80) aj.margen = v; } fclose(f); }
     aj.brillo = est_leer_brillo();

@@ -1,110 +1,107 @@
-/* Pantalla de inicio: Leyendo actualmente, Continuar y accesos (musica, wifi, internet...). */
+/* Inicio: saludo, Continuar leyendo, reproductor mini y accesos (ver DISENO-UI.md, "Inicio"). */
 #include "ui.h"
-#include "estado.h"
 #include "tapas.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
-void musica_abrir(int audiolibros);
-static const char *nombre_corto(const char *ruta, char *b, size_t n) {
-    const char *p = strrchr(ruta, '/'); p = p ? p + 1 : ruta;
-    snprintf(b, n, "%s", p);
-    char *e = strrchr(b, '.'); if (e && strlen(e) <= 6) *e = 0;
-    return b;
-}
 double pct_de(const Reg *r) { return r->pct < 0 ? 0 : r->pct > 1 ? 1 : r->pct; }
 
-typedef struct { const char *txt; int id; } Tile;
-static const Tile TILES[8] = { { "Música", 0 }, { "Audiolibros", 1 }, { "WiFi", 2 }, { "Internet", 3 },
-                               { "Archivos", 4 }, { "Terminal", 5 }, { "Brillo", 6 }, { "Apagar", 7 } };
-#define TX(i) (22 + ((i) % 4) * 141)
-#define TY(i) (676 + ((i) / 4) * 118)
-#define TW_ 131
-#define TH_ 106
-#define CARD_Y 104
-#define ROW_Y 346
-#define ROW_H 68
-#define NROWS 4
+typedef struct { const char *txt; unsigned ico; int id; } Acceso;
+static const Acceso ACC[9] = {
+    { "Biblioteca", 0xF02D, 0 }, { "Audiolibros", 0xF025, 1 }, { "Música", 0xF001, 2 },
+    { "WiFi", 0xF1EB, 3 }, { "Brillo", 0xF185, 4 }, { "Navegador", 0xF0AC, 5 },
+    { "Archivos", 0xF07B, 6 }, { "Terminal", 0xF120, 7 }, { "Apagar", 0xF011, 8 } };
+#define AX(i) (24 + ((i) % 3) * 188)
+#define AY(i) (548 + ((i) / 3) * 124)
 
 static void apagar_si(void) { apagar("apagar"); }
 static void reiniciar_si(void) { apagar("reiniciar"); }
-void menu_energia(void) { ui_confirmar("¿Apagar la tableta?", "Apagar", apagar_si); }
-void menu_reiniciar(void) { ui_confirmar("¿Reiniciar la tableta?", "Reiniciar", reiniciar_si); }
+void menu_energia(void) { ui_dialogo(0xF011, "¿Apagar la tableta?", "Se guardará la posición de lectura y la música se detendrá.", "Apagar", apagar_si, "Reiniciar", reiniciar_si); }
 
-static void dibujar_tapa(const char *ruta, int x, int y, int w, int h, const char *tit) {
-    Tapa *t = tapa_get(ruta);
-    g_rect(x, y, w, h, C_PANEL);
-    if (t) {
-        g_gris(t->d, t->w < w ? t->w : w, t->h < h ? t->h : h, t->w, x + (w - (t->w < w ? t->w : w)) / 2, y, aj.oscuro);
-    } else {
-        g_texto_c(F_GRANDE, x + w / 2, y + h / 2 - 20, (tit && *tit) ? (char[]){ tit[0], 0 } : "?", C_TENUE);
-    }
-    g_marco(x, y, w, h, 1, C_LINEA);
-}
+int musica_resumen(char *titulo, int nt, char *detalle, int nd, double *frac, int *sonando, char *ruta, int nr);
+void musica_alternar(void);
+
+static const char *DIAS[7] = { "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado" };
+static const char *MESES[12] = { "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre" };
+
+static char mp_t[160], mp_d[100], mp_r[700]; static double mp_f; static int mp_on, mp_hay;
+static void mini_leer(void) { mp_hay = musica_resumen(mp_t, sizeof mp_t, mp_d, sizeof mp_d, &mp_f, &mp_on, mp_r, sizeof mp_r); }
 
 static void inicio_dibujar(void) {
     char b[700], s[200];
-    g_rect(0, 0, AN, AL, C_FONDO);
-    cab_dibujar("Inicio", NULL);
-    g_texto(F_PEQ, 22, 78, "LEYENDO ACTUALMENTE", C_TENUE);
+    ui_fondo();
+    time_t tt = time(NULL); struct tm *m = localtime(&tt);
+    const char *saludo = m->tm_hour >= 6 && m->tm_hour < 13 ? "Buenos días" : m->tm_hour >= 13 && m->tm_hour < 20 ? "Buenas tardes" : "Buenas noches";
+    snprintf(s, sizeof s, "%s %d de %s", DIAS[m->tm_wday], m->tm_mday, MESES[m->tm_mon]);
+    g_caja(g_inter(18, 0), 24, 52, 400, 30, 0, saludo, T->tx2);
+    g_caja(g_inter(28, 1), 24, 80, 552, 44, 0, s, T->tx);
+    ui_tarjeta(24, 144, 552, 232, 16);
     if (nhist > 0) {
-        Reg *r = &hist[0]; nombre_corto(r->ruta, b, sizeof b);
-        dibujar_tapa(r->ruta, 22, CARD_Y + 8, 130, 190, b);
-        g_parrafo(F_NEG, 172, CARD_Y + 8, AN - 194, b, C_TEXTO, 3);
-        if (r->total > 0) snprintf(s, sizeof s, "Página %d de %d  ·  %d %%", r->importado ? (int)(r->pct * r->total) + 1 : r->pagina + 1, r->total, (int)(pct_de(r) * 100));
-        else snprintf(s, sizeof s, "%d %% leído", (int)(pct_de(r) * 100));
-        g_texto(F_PEQ, 172, CARD_Y + 100, s, C_TENUE);
-        barra_progreso(172, CARD_Y + 134, AN - 194, 8, pct_de(r));
-        boton(172, CARD_Y + 198 - 54, 200, 54, "Continuar", 1);
+        Reg *r = &hist[0]; const char *tit = ui_titulo_libro(r->ruta, b, sizeof b);
+        ui_portada(40, 160, 120, 180, 8, r->ruta, tit, ui_autor_libro(r->ruta), 5);
+        g_caja(g_inter(15, 1), 184, 160, 376, 24, 0, "Continuar leyendo", T->acc);
+        g_caja(g_inter(22, 1), 184, 188, 376, 32, 0, tit, T->tx);
+        g_caja(g_inter(17, 0), 184, 220, 376, 28, 0, ui_autor_libro(r->ruta), T->tx2);
+        ui_barra(184, 262, 376, 6, pct_de(r));
+        int pg = r->importado ? (int)(r->pct * (r->total > 1 ? r->total - 1 : 0)) + 1 : r->pagina + 1;
+        if (r->total > 0) snprintf(s, sizeof s, "Pág. %d de %d · %d %%", pg, r->total, (int)(pct_de(r) * 100 + .5));
+        else snprintf(s, sizeof s, "%d %%", (int)(pct_de(r) * 100 + .5));
+        g_caja(g_inter(16, 0), 184, 274, 376, 24, 0, s, T->tx2);
+        boton(184, 304, 376, 56, "Continuar", B_PRIM, 0xF04B, 0);
     } else {
-        g_texto(F_UI, 22, CARD_Y + 20, "Todavía no abriste ningún libro.", C_TENUE);
-        boton(22, CARD_Y + 70, 260, 54, "Ir a la biblioteca", 1);
+        g_caja(g_inter(22, 1), 40, 168, 520, 32, 0, "Todavía no abriste ningún libro", T->tx);
+        g_caja(g_inter(17, 0), 40, 204, 520, 28, 0, "Elegí uno de la biblioteca para empezar.", T->tx2);
+        boton(40, 304, 520, 56, "Ir a la biblioteca", B_PRIM, 0xF02D, 0);
     }
-    g_texto(F_PEQ, 22, ROW_Y - 28, "CONTINUAR", C_TENUE);
-    for (int i = 1; i <= NROWS && i < nhist; i++) {
-        Reg *r = &hist[i]; int y = ROW_Y + (i - 1) * ROW_H;
-        nombre_corto(r->ruta, b, sizeof b);
-        g_texto_ajustado(F_UI, 22, y + 6, AN - 150, b, C_TEXTO);
-        barra_progreso(22, y + 42, AN - 44 - 70, 6, pct_de(r));
-        snprintf(s, sizeof s, "%d %%", (int)(pct_de(r) * 100));
-        g_texto(F_PEQ, AN - 22 - g_ancho(F_PEQ, s), y + 34, s, C_TENUE);
-        g_rect(22, y + ROW_H - 4, AN - 44, 1, C_LINEA);
+    if (mp_hay) {
+        ui_tarjeta(24, 392, 552, 96, 16);
+        ui_portada(40, 408, 64, 64, 8, NULL, "", "", 0);
+        g_caja(g_inter(18, 1), 120, 404, 370, 30, 0, mp_t, T->tx);
+        g_caja(g_inter(15, 0), 120, 430, 370, 26, 0, mp_d, T->tx2);
+        ui_barra(120, 461, 370, 4, mp_f);
+        g_rr(504, 412, 56, 56, 28, T->acc);
+        g_icono(mp_on ? 0xF04C : 0xF04B, 532 + (mp_on ? 0 : 1), 440, 22, T->onacc);
     }
-    g_texto(F_PEQ, 22, 648, "ACCESOS", C_TENUE);
-    for (int i = 0; i < 8; i++) {
-        g_redondo_borde(TX(i), TY(i), TW_, TH_, 14, 2, C_LINEA, C_PANEL);
-        g_texto_c(F_NEG, TX(i) + TW_ / 2, TY(i) + TH_ / 2 - g_alto(F_NEG) / 2, TILES[i].txt, C_TEXTO);
+    g_caja(g_inter(20, 1), 24, 504, 300, 32, 0, "Accesos", T->tx);
+    for (int i = 0; i < 9; i++) {
+        ui_tarjeta(AX(i), AY(i), 176, 112, 16);
+        g_icono(ACC[i].ico, AX(i) + 36, AY(i) + 40, 32, i == 8 ? T->acc : T->tx);
+        g_caja(g_inter(17, 1), AX(i) + 16, AY(i) + 68, 150, 28, 0, ACC[i].txt, T->tx);
     }
     nav_dibujar(0);
 }
 
 static void inicio_tocar(int x, int y) {
     if (nav_tocar(x, y)) return;
-    if (y >= CARD_Y && y < CARD_Y + 210) {
-        if (nhist > 0) abrir_libro(hist[0].ruta); else ir(&P_bib);
+    if (y >= 144 && y < 376) { if (nhist > 0) abrir_libro(hist[0].ruta); else ir(&P_bib); return; }
+    if (mp_hay && y >= 392 && y < 488) {
+        if (x >= 496) { musica_alternar(); mini_leer(); redibujar(); } else ir(&P_reprod);
         return;
     }
-    for (int i = 1; i <= NROWS && i < nhist; i++) {
-        int yy = ROW_Y + (i - 1) * ROW_H;
-        if (y >= yy && y < yy + ROW_H) { char r[600]; snprintf(r, sizeof r, "%s", hist[i].ruta); abrir_libro(r); return; }
-    }
-    for (int i = 0; i < 8; i++) {
-        if (x >= TX(i) && x < TX(i) + TW_ && y >= TY(i) && y < TY(i) + TH_) {
-            switch (TILES[i].id) {
-            case 0: musica_abrir(0); break;
+    for (int i = 0; i < 9; i++) {
+        if (x >= AX(i) && x < AX(i) + 176 && y >= AY(i) && y < AY(i) + 112) {
+            switch (ACC[i].id) {
+            case 0: ir(&P_bib); break;
             case 1: musica_abrir(1); break;
-            case 2: ir(&P_wifi); break;
-            case 3: abrir_ruta_externa("navegador"); break;
-            case 4: abrir_ruta_externa("archivos"); break;
-            case 5: abrir_ruta_externa("terminal"); break;
-            case 6: ir(&P_ajustes); break;
-            case 7: menu_energia(); break;
+            case 2: musica_abrir(0); break;
+            case 3: ir(&P_wifi); break;
+            case 4: ir(&P_ajustes); break;
+            case 5: abrir_ruta_externa("navegador"); break;
+            case 6: abrir_ruta_externa("archivos"); break;
+            case 7: abrir_ruta_externa("terminal"); break;
+            case 8: menu_energia(); break;
             }
             return;
         }
     }
 }
 
-static void inicio_reloj(void) { static char ult[8]; char h[8]; ui_hora(h, sizeof h); if (strcmp(h, ult)) { strcpy(ult, h); redibujar(); } }
-Pantalla P_inicio = { inicio_dibujar, inicio_tocar, NULL, inicio_reloj, NULL, NULL };
+static void inicio_entrar(void) { mini_leer(); }
+static void inicio_reloj(void) {
+    static char ult[8]; char h[8]; ui_hora(h, sizeof h);
+    double f = mp_f; int on = mp_on; mini_leer();
+    if (strcmp(h, ult) || f != mp_f || on != mp_on) { snprintf(ult, sizeof ult, "%s", h); redibujar(); }
+}
+Pantalla P_inicio = { inicio_dibujar, inicio_tocar, NULL, inicio_reloj, inicio_entrar, NULL };

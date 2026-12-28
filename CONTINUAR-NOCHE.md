@@ -38,4 +38,4 @@ Cosas que NO hay en este modo: bateria en Android UI, MTP, servicios de Android 
 `lector-c` se compila con `-DSOLO_FB`: framebuffer (/dev/graphics/fb0, formato 0xAABBGGRR, PAN_DISPLAY) y tactil de /dev/input/tactil (evdev virtual de `botones`). SIGUSR1 guarda /run/tableta/captura.png (o `pc/cap.sh` lee el fb).
 `tableta ventana navegador|archivos|terminal` arranca Xorg+IceWM (x_iniciar) solo mientras dura la ventana y los para (x_parar). Pruebas desde la PC: `pc/toque.sh X Y` / `X0 Y0 X1 Y1` (botones lee /run/tableta/toque).
 Volver al modo con X: `rm /root/.sin-x` en el chroot y recompilar lector-c sin `-DSOLO_FB` (pc/compilar-arm.sh) -> el lector abre su ventana en Xorg y KOReader vuelve a ser respaldo.
-Pendiente de probar a mano en la tablet: archivos (pcmanfm) y terminal desde el lector, y teclado en pantalla.
+Probado en la tablet (toque sintetico): navegador, archivos (pcmanfm), terminal con teclado en pantalla; al cerrar no queda Xorg/IceWM y el lector vuelve. Sin probar: Apagar.

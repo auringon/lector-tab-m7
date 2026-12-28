@@ -169,6 +169,7 @@ static void sintetico(void) {
   char b[128]; ssize_t n = read(ff, b, sizeof b - 1);
   if (n <= 0) return;
   b[n] = 0;
+  if (b[0] == 'd') { if (dormido) despertar(); return; } /* "despertar": como el boton de encendido */
   int x0, y0, x1, y1, k = sscanf(b, "%d %d %d %d", &x0, &y0, &x1, &y1);
   if (k != 2 && k != 4) return;
   if (k == 2) { x1 = x0; y1 = y0; }
@@ -205,7 +206,7 @@ int main(int c, char **v) {
     if (up && dn && (pp < 0 || pp > 250)) pp = 250;
     if (pp > 60000) pp = 60000;
     poll(p, ff >= 0 ? 3 : 2, (int)pp);
-    if (ff >= 0 && (p[2].revents & POLLIN)) sintetico();
+    if (ff >= 0 && (p[2].revents & POLLIN)) { sintetico(); ult = ahora(); }
     int n; long long t = ahora();
     while ((n = read(tf, e, sizeof e)) > 0) {
       if (!dormido) ult = t;

@@ -51,11 +51,11 @@ Si falla más de tres veces seguidas al arrancar, no abre el lector y deja adb a
 
 ### Quitar lo que sobra de Android (opcional)
 
-`dependencias.py` calcula en la tableta qué archivos de `/system` no se usan, y `aparta.sh` los mueve sin borrarlos:
+`dependencias.c` (C, se compila en la tableta con gcc) calcula en la tableta qué archivos de `/system` no se usan, y `aparta.sh` los mueve sin borrarlos:
 
 ```sh
-cp /data/linux/n/arranque/dependencias.py /data/linux/alpine/tmp/
-sh /data/linux/entrar.sh 'python3 /tmp/dependencias.py /proc/1/root > /tmp/borrar.txt'
+cp /data/linux/n/arranque/dependencias.c /data/linux/alpine/tmp/
+sh /data/linux/entrar.sh 'gcc -O2 -o /tmp/dependencias /tmp/dependencias.c && /tmp/dependencias /proc/1/root > /tmp/borrar.txt'
 sh /data/linux/n/arranque/aparta.sh /data/linux/alpine/tmp/borrar.txt
 # reiniciar y probar todo; si algo falla: aparta.sh volver
 sh /data/linux/n/arranque/aparta.sh borrar   # definitivo

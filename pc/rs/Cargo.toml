@@ -1,0 +1,10 @@
+[package]
+name = "lector-pc"
+version = "0.1.0"
+edition = "2021"
+description = "Herramientas de PC de lector-tab-m7 (capturas, boot.img, comparar video). Sin dependencias externas."
+
+[dependencies]
+
+[profile.release]
+opt-level = 3

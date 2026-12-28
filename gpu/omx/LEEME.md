@@ -7,7 +7,7 @@ Prototipo: carga `libMtkOmxCore.so` (bionic) con `android_dlopen` de libhybris y
 ## Uso
 ```
 ./probar.sh entrada.h264 ANCHO ALTO salida.yuv|-      # prepara nodos/binds en el chroot, compila y ejecuta
-python3 comparar.py salida.yuv ref.yuv                  # empareja frames y da el MSE de cada uno
+sh ../../pc/lector-pc.sh comparar salida.yuv ref.yuv     # empareja frames y da el MSE de cada uno (Rust, pc/rs)
 ```
 A mano (en el chroot): `. /opt/hybris/env.sh; gcc -O2 -o omxdec omxdec.c -L/opt/hybris/lib -lhybris-common -ldl -lpthread`.
 Requiere `/vendor` y `/system` montados (bind) en el chroot y nodos `Vcodec`, `mtk_cmdq`, `mdp_sync`, `ion`.

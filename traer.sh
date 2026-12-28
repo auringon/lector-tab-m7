@@ -26,7 +26,7 @@ done
 copiar patches/2-libros.lua tablet/patches/2-libros.lua
 
 # Arranque unico y limpieza de lo que sobra del sistema de fabrica
-for f in lector-arranque.sh lector.rc dependencias.py aparta.sh; do
+for f in lector-arranque.sh lector.rc dependencias.c aparta.sh; do
     copiar "arranque/$f" "tablet/arranque/$f"
 done
 

@@ -12,7 +12,7 @@ autor y (b) exista una oferta de codigo fuente.
 
 ## Archivos
 
-- `reempaquetar-boot.py` / `reempaquetar-boot.sh`: toma tu boot.img, conserva kernel+DTB, cabecera v1,
+- `reempaquetar-boot.sh` (usa el binario Rust de `pc/rs`, se compila solo): toma tu boot.img, conserva kernel+DTB, cabecera v1,
   page size 2048, direcciones, os_version y el pie AVB (el hash del descriptor NO se recalcula: solo
   sirve con bootloader desbloqueado, estado orange). Sin opciones el resultado es identico byte a byte.
   Rehusa escribir dentro del repositorio.

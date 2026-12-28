@@ -298,8 +298,8 @@ static int etapa1(void) {
 static void vigilante(void) { /* si en 90 s no hay pantalla, reinicia: el proximo arranque usa Android (marca /cache/tinit.try) */
   if (fork() == 0) {
     sleep(150);
-    /* sin pantalla o sin canal de control (adb por USB) no hay forma de arreglar nada a distancia: vuelve a Android */
-    if (access("/data/linux/alpine/tmp/.X11-unix/X0", F_OK) != 0 || access("/dev/tinit-canal", F_OK) != 0) { LOG("vigilante: sin X o sin canal, reinicio\n"); sync(); reboot(RB_AUTOBOOT); }
+    /* sin pantalla, o (con adb activado) sin canal de control, no hay forma de arreglar nada a distancia: vuelve a Android */
+    if (access("/data/linux/alpine/tmp/.X11-unix/X0", F_OK) != 0 || (access("/cache/tinit.adb", F_OK) == 0 && access("/dev/tinit-canal", F_OK) != 0)) { LOG("vigilante: sin X o sin canal, reinicio\n"); sync(); reboot(RB_AUTOBOOT); }
     _exit(0);
   }
 }

@@ -16,7 +16,7 @@
 - Miniaturas de tapas solo se crean al abrir el libro (idea: proceso hijo nice que las genere todas).
 - PDF: sin zoom ni desplazamiento (se ajusta al ancho); sin buscar texto, sin subrayados, sin enlaces internos tocables.
 - Boton de volumen para pasar pagina; modo suspension; autor/titulo de metadatos en el inicio.
-- Probar en la tableta: musica real (mpv), WiFi real, apagar/reiniciar, `abrir-lector.sh` con la marca `/root/.usar-lector-c`.
+- Probar en la tableta: musica real (mpv), WiFi real, apagar/reiniciar, la sesión con la marca `/root/.usar-lector-c`.
 - Compilar para armv7 con `pc/compilar-arm.sh` (esta pendiente incluir `lector-c/compilar.sh`).
 
 ## Como probar

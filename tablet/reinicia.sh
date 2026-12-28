@@ -2,9 +2,9 @@
 cd /data/linux; H=alpine/root; N=n
 for p in $(ps -A -o PID,ARGS | grep -E 'lector-arranque|lector\.sh|sesion\.sh|tableta (arranque|sesion)' | grep -v grep | awk '{print $1}'); do kill -9 $p; done
 for q in cage Xwayland android.hardware.graphics.composer@2.1-service udevd; do p=$(pidof $q) && kill -9 $p; done
-cp $N/entrar.sh $N/lector.sh $N/respaldo/entrar-viejo.sh $N/respaldo/lector-viejo.sh .
+cp $N/entrar.sh $N/lector.sh .
 cp $N/usuarios.sh $H/; chmod 755 $H/usuarios.sh; sh entrar.sh "sh /root/usuarios.sh" > /dev/null 2>&1
-cp $N/papel.c $N/ventana.sh $N/abrir.sh $N/preajustes.lua $N/botones.c $N/novt.c $N/xorg.conf $N/sesion.sh $N/parche.lua $N/abrir-lector.sh $N/red.sh $N/red-evento.sh $N/musica.sh $N/sonido.sh $N/musica-mpv.lua $N/paquetes.sh $N/escritorio/teclado.sh $N/pk $N/respaldo/red-viejo.sh $N/respaldo/musica-viejo.sh $N/arranque/lector-arranque.c $N/tableta.c $N/tableta.h $N/t_*.c $N/barra.c $N/cabeceras.sh $N/escritorio/abriendo.raw $H/
+cp $N/ventana.sh $N/abrir.sh $N/preajustes.lua $N/xorg.conf $N/parche.lua $N/red.sh $N/musica.sh $N/paquetes.sh $N/escritorio/teclado.sh $N/pk $N/escritorio/abriendo.raw $H/
 chmod 755 $H/*.sh # desde Windows llegan sin permiso y el WiFi se quedaba sin direccion
 mkdir -p alpine/usr/bin; cp $N/pk alpine/usr/bin/; chmod 755 alpine/usr/bin/pk
 cp $N/escritorio/Xresources $H/.Xresources

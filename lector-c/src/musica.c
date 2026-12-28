@@ -133,7 +133,19 @@ int musica_volumen(int d) { volumen(d); return vol; }
 
 /* ---------- pistas guardadas (sin depender de la lista que se esta viendo) ---------- */
 typedef struct { char ruta[700], nombre[200]; double pos, dur; } Guardada;
-static int guardadas(Guardada *o, int max) { /* audiolibros con posicion guardada, en el orden del archivo */
+static int guardadas_leer(Guardada *o, int max);
+/* Inicio la pide cada segundo: se relee el archivo solo si cambio o pasaron 5 s (antes: abrir y hacer stat de cada linea cada segundo) */
+static int guardadas(Guardada *o, int max) {
+    static Guardada cg[100]; static int cn = -1; static time_t ct, cm; static off_t cs;
+    struct stat st; time_t ahora = time(NULL);
+    int hay = !stat(POS, &st);
+    if (cn < 0 || max > 100 || (hay ? (st.st_mtime != cm || st.st_size != cs) : (cm != 0 || cs != 0)) || ahora - ct >= 5) {
+        if (max > 100) return guardadas_leer(o, max);
+        cn = guardadas_leer(cg, 100); ct = ahora; cm = hay ? st.st_mtime : 0; cs = hay ? st.st_size : 0;
+    }
+    int n = cn < max ? cn : max; memcpy(o, cg, (size_t)n * sizeof *o); return n;
+}
+static int guardadas_leer(Guardada *o, int max) { /* audiolibros con posicion guardada, en el orden del archivo */
     FILE *f = fopen(POS, "r"); if (!f) return 0; char l[900], pre[320]; int n = 0;
     snprintf(pre, sizeof pre, "%s/Audiolibros/", LIBROS);
     while (n < max && fgets(l, sizeof l, f)) {

@@ -52,13 +52,13 @@ Los respaldos de las particiones originales de la tableta quedaron sólo en la P
 ## Todo en C: binario `tableta` (28-12-2026)
 
 Lo que corre en la tableta pasa de scripts sh a un solo binario estatico `tableta` (`tablet/tableta.c` + `t_*.c`, se compila en la PC con `pc/compilar-arm.sh` y `reinicia.sh` lo instala; no se sube el binario). Subcomandos: `arranque` y `entrar` (lado Android: paradas de servicios por el socket de propiedades, montajes, `/dev`, WiFi en paralelo), `sesion` (Xorg, botones, IceWM, KOReader, sin sondeo de 1 s), `red`/`red-evento`, `sonido` (ioctl ALSA, sin amixer), `musica` y `musica-demonio` (posiciones de mpv, sin Lua).
-Los scripts viejos quedan como respaldo (`tablet/respaldo/`, `sesion.sh`, `abrir-lector.sh`, `sonido.sh`, `musica-mpv.lua`, `red-evento.sh`) hasta probar un arranque en frio; `lector.sh`, `entrar.sh`, `red.sh` y `musica.sh` son atajos de 3 lineas que usan el binario y, si falta o falla antes de abrir la sesion, el script viejo.
+Los scripts viejos (`respaldo/`, `sesion.sh`, `abrir-lector.sh`, `sonido.sh`, `musica-mpv.lua`, `red-evento.sh`, `cabeceras.sh`) se borraron el 28-12-2026 tras dos arranques en frío buenos (siguen en git). `lector.sh`, `entrar.sh`, `red.sh` y `musica.sh` son atajos de una línea (`exec`) al binario `tableta`.
 `arranque/lector-arranque.c` (reemplazo de `/system/bin/lector-arranque.sh`) esta escrito y compila, pero NO instalado: `instala-arranque-c.sh` / `revierte-arranque.sh`.
 Falta: `ventana.sh`/`abrir.sh`/`paquetes.sh` (otro frente) y probar un reinicio completo.
 
 ## Limpieza (fase 5, 28-12-2026)
 
-- Repo: se borró el modo GPU (scripts, parches y pruebas de `gpu/`, quedan en git: ver `gpu/LEEME.md`, último commit que los contiene `19be123`), `traer.sh` y capturas viejas. Se conservan los atajos y los `tablet/respaldo/*-viejo.sh` hasta probar un arranque en frío con el binario `tableta`.
+- Repo: se borró el modo GPU (scripts, parches y pruebas de `gpu/`, quedan en git: ver `gpu/LEEME.md`, último commit que los contiene `19be123`), `traer.sh` y capturas viejas. Los atajos son `exec` al binario `tableta`.
 - Tableta: `apk del gcc musl-dev linux-headers` (10 paquetes), `/usr/lib/firefox-esr` (resto de Firefox), locales salvo es/en, `/root/inc`. De 347 a 337 paquetes y ~148 MB libres (`/`: 6 627 488 → 6 476 132 KB usados). Respaldo de la lista: `~/respaldos-tablet/apk-antes-limpieza.txt` y `world-antes-limpieza`.
 - No se tocó: `/opt/glibc` (cargador del luajit de KOReader), mesa/llvm (los exigen xorg-server, mpv y webkit2gtk), DejaVu/Inter, `/root/libros` (5,3 GB de libros).
 

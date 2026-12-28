@@ -34,9 +34,9 @@ tar -xJf "$CACHE/koreader-linux-armhf-v2026.07.1.tar.xz" -C "$ARMADO/alpine/opt/
 # Archivos propios (mismo diseno que reinicia.sh)
 T="$RAIZ/tablet"
 cp -r "$T/." "$ARMADO/n/"
-for f in papel.c ventana.sh abrir.sh preajustes.lua botones.c novt.c xorg.conf sesion.sh \
-         parche.lua abrir-lector.sh red.sh red-evento.sh musica.sh musica-mpv.lua sonido.sh paquetes.sh escritorio/teclado.sh \
-         barra.c escritorio/abriendo.raw; do
+for f in ventana.sh abrir.sh preajustes.lua xorg.conf \
+         parche.lua red.sh musica.sh paquetes.sh escritorio/teclado.sh \
+         escritorio/abriendo.raw; do
     cp "$T/$f" "$ARMADO/alpine/root/"
 done
 

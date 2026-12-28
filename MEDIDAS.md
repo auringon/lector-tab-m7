@@ -98,3 +98,19 @@ Cambios: `lector-c` trae terminal (libvterm), archivos y la web (w3m en la termi
 
 El kernel tarda ~0,9 s hasta `tinit` (PID 1); lo que sigue es nuestro. Recompilar el kernel solo podría recortar parte de ese 0,9 s: no vale el riesgo (no hay forma de recuperar un kernel que no arranca sin tocar la tableta).
 Perro guardián: el kernel no expone `/dev/watchdog`; `tinit` vigila el latido `/run/tableta/vivo` que escribe el lector cada segundo (5 muestras de 15 s iguales = reinicio). Probado con `kill -STOP lector-c`: reinició a los ~90 s.
+
+## Sexta ronda: WiFi, despertares y procesos de MediaTek
+
+| | Antes | Ahora |
+|---|---|---|
+| WiFi conectado | 8,5 s | **7,0 s** |
+| RSS total de todos los procesos | 34 MB | **26 MB** |
+| CPU en reposo (30 s) | 0,09 % | **0,05 %** |
+| MemAvailable en reposo | 872 MB | **872 MB** |
+| `earlyoom` | 8 despertares/s | **quitado** (lo reemplaza `guardia_memoria()` en la sesion, ~0,3/s) |
+| `thermal`, `wlan_assistant` | corriendo | **quitados** (WiFi y temperatura probados sin ellos) |
+
+Se mantienen `fuelgauged` (bateria) y `wmt_launcher` (chip WiFi). El DHCP no se acelera: el router contesta ~2 s despues de asociar.
+Con la pantalla apagada el lector duerme 5 s y se despierta por inotify.
+
+Intento descartado: reemplazar `mpv` (arrastra LLVM, ffmpeg completo, X) por un `mpv` de solo audio compilado a medida. Compila, pero con alsa-lib 1.2.16 + musl aborta en `audio_write` (el canario de pila falla al reproducir). No se publica; se queda el `mpv` de Alpine.

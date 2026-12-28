@@ -104,6 +104,7 @@ int cmd_sesion(int argc, char **argv) {
   }
   setenv("DISPLAY", ":0", 1);
   esperar_listo("/tmp/.X11-unix/X0", 100, 100);
+  marca("xorg-listo");
   if (access("/etc/wifi/apagado", F_OK) != 0) { char *a[] = { "/root/tableta", "red", "si", NULL }; lanzar_en(a, "/root/red.txt"); }
   { char *a[] = { "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(a, 1); }
   lanzar_icewm();
@@ -125,6 +126,7 @@ int cmd_sesion(int argc, char **argv) {
   while (fallas < 3) {
     long t0 = uptime_ms();
     kk = abrir_lector();
+    marca("lector-lanzado");
     int pedido = 0;
     for (;;) {
       /* eventos pendientes */

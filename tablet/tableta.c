@@ -42,6 +42,23 @@ long uptime_ms(void) {
   return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
 }
 
+/* marca de tiempo para medir el arranque: "T <ms desde el arranque> <etiqueta> ram=<usada MiB>" */
+void marca(const char *etiqueta) {
+  long total = 0, disp = 0, libre = 0, bufs = 0, cache = 0;
+  FILE *f = fopen("/proc/meminfo", "r");
+  char l[128];
+  if (f) {
+    while (fgets(l, sizeof l, f)) {
+      sscanf(l, "MemTotal: %ld", &total); sscanf(l, "MemAvailable: %ld", &disp);
+      sscanf(l, "MemFree: %ld", &libre); sscanf(l, "Buffers: %ld", &bufs); sscanf(l, "Cached: %ld", &cache);
+    }
+    fclose(f);
+  }
+  if (!disp) disp = libre + bufs + cache;
+  printf("T %ld %s ram=%ldMiB\n", uptime_ms(), etiqueta, (total - disp) / 1024);
+  fflush(stdout);
+}
+
 int lanzar(char *const argv[], int esperar) {
   pid_t p = fork();
   if (p < 0) return -1;

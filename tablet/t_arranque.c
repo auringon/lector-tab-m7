@@ -171,16 +171,19 @@ static void wifi_encender(void) {
     i++;
   }
   printf("wifi: %d intentos\n", i);
+  marca("wifi-listo");
 }
 
 /* Reemplaza a lector.sh. Salida: 0 = apagar/reiniciar en curso, 1 = la sesion termino mal, 2 = no se pudo preparar */
 int cmd_arranque(int argc, char **argv) {
   (void)argc; (void)argv;
   long t0 = uptime_ms();
+  marca("arranque-inicio");
   setvbuf(stdout, NULL, _IOLBF, 0);
   escribir(R "/root/resultado", "falla\n");
   for (int i = 0; PARAR[i]; i++) propiedad("ctl.stop", PARAR[i]);
   printf("stop: %ld ms\n", uptime_ms() - t0);
+  marca("servicios-parados");
   mkdir("/data/media/0/Libros", 0770);
   preparar(R);
   mkdir(R "/root/libros", 0755);
@@ -190,9 +193,11 @@ int cmd_arranque(int argc, char **argv) {
   escribir("/sys/class/leds/lcd-backlight/brightness", "150");
   ajustes();
   printf("preparado: %ld ms\n", uptime_ms() - t0);
+  marca("chroot-preparado");
   fflush(stdout);
   pid_t wifi = 0;
   if (access(R "/etc/wifi/apagado", F_OK) != 0 && (wifi = fork()) == 0) { wifi_encender(); _exit(0); }
+  marca("sesion-lanzada");
   pid_t s = fork();
   if (s < 0) return 2;
   if (s == 0) _exit(ejecutar_chroot(R, getenv("TABLETA_SESION") ? getenv("TABLETA_SESION") : "/root/tableta sesion"));
@@ -205,6 +210,7 @@ int cmd_arranque(int argc, char **argv) {
   FILE *f = fopen(R "/root/resultado", "r");
   if (f) { if (fgets(r, sizeof r, f)) r[strcspn(r, "\n")] = 0; fclose(f); }
   printf("resultado: %s\n", r);
+  marca("sesion-terminada");
   nftw("/data/media/0/Libros", dueno, 16, FTW_PHYS);
   sync();
   if (!strcmp(r, "apagar")) { propiedad("sys.powerctl", "shutdown"); return 0; }

@@ -21,6 +21,7 @@ int escribir(const char *ruta, const char *texto);        /* sobrescribe; 0 si o
 int es_montado(const char *punto);
 void dormir_ms(long ms);
 long uptime_ms(void);
+void marca(const char *etiqueta);                       /* "T <ms> <etiqueta> ram=..." a la salida estandar */
 int lanzar(char *const argv[], int esperar);              /* fork+exec; devuelve estado o pid */
 int pid_de(const char *nombre);                           /* como pidof */
 int ejecutar_chroot(const char *raiz, const char *cmd);   /* chroot + sh -c; no vuelve si ok */

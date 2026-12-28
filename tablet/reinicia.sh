@@ -16,7 +16,19 @@ cp -r $N/tableta.koplugin $N/simpleui.koplugin alpine/opt/koreader/lib/koreader/
 mkdir -p alpine/usr/share/fonts/inter; cp $N/simpleui.koplugin/fonts/inter/Inter_18pt-Regular.ttf $N/simpleui.koplugin/fonts/inter/Inter_18pt-Bold.ttf alpine/opt/koreader/lib/koreader/fonts/nerdfonts/symbols.ttf alpine/usr/share/fonts/inter/; sh entrar.sh fc-cache # misma letra e iconos en todas las pantallas
 mkdir -p $H/.config/koreader/patches; cp $N/patches/2-libros.lua $H/.config/koreader/patches/
 [ -e alpine/dev/mtk_disp_mgr ] || mknod -m 666 alpine/dev/mtk_disp_mgr c 235 0
-sh entrar.sh 'cd /root && gcc -O2 -Wall -static -o tableta.new tableta.c t_*.c && gcc -O2 -Wall -static -o lector-arranque lector-arranque.c && gcc -O2 -Wall -o botones.new botones.c && gcc -O2 -Wall -o papel papel.c && sh cabeceras.sh && gcc -O2 -Wall -o barra.new barra.c -I/root/inc -I/root/inc/freetype2 /usr/lib/libX11.so.6 /usr/lib/libXft.so.2 && gcc -O2 -shared -fPIC -o novt.new novt.c -ldl -lpthread && /opt/koreader/lib/koreader/luajit parche.lua && /opt/koreader/lib/koreader/luajit -e "assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/main.lua\")) for _, f in ipairs{ \"piezas\", \"wifi\", \"musica\", \"paquetes\" } do assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/\" .. f .. \".lua\")) end"' || { echo 'compilacion fallida: se relanza la sesion anterior'; setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null & exit 1; }
+# Binarios compilados en la PC (pc/compilar-arm.sh) y copiados a $N/bin por pc/desplegar.sh: aqui NO se invoca gcc.
+# Modo de respaldo: con $N/COMPILAR_EN_TABLETA (desplegar.sh con COMPILAR_EN_TABLETA=1) se compila aqui como antes.
+LUA='/opt/koreader/lib/koreader/luajit parche.lua && /opt/koreader/lib/koreader/luajit -e "assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/main.lua\")) for _, f in ipairs{ \"piezas\", \"wifi\", \"musica\", \"paquetes\" } do assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/\" .. f .. \".lua\")) end"'
+if [ -e $N/COMPILAR_EN_TABLETA ]; then
+  sh entrar.sh "cd /root && gcc -O2 -Wall -static -o tableta.new tableta.c t_*.c && gcc -O2 -Wall -static -o lector-arranque lector-arranque.c && gcc -O2 -Wall -o botones.new botones.c && gcc -O2 -Wall -o papel papel.c && sh cabeceras.sh && gcc -O2 -Wall -o barra.new barra.c -I/root/inc -I/root/inc/freetype2 /usr/lib/libX11.so.6 /usr/lib/libXft.so.2 && gcc -O2 -shared -fPIC -o novt.new novt.c -ldl -lpthread && cp $N/arranque/dependencias.c . && gcc -O2 -Wall -o dependencias dependencias.c && $LUA"
+else
+  { cd $N/bin && sha256sum -c SHA256SUMS > /dev/null 2>&1; } && cd /data/linux \
+    && cp $N/bin/tableta $H/tableta.new && cp $N/bin/botones $H/botones.new && cp $N/bin/barra $H/barra.new && cp $N/bin/novt.so $H/novt.new \
+    && for b in lector-arranque papel dependencias; do cp $N/bin/$b $H/$b.new && chmod 755 $H/$b.new && mv $H/$b.new $H/$b || exit 1; done \
+    && chmod 755 $H/tableta.new $H/botones.new $H/barra.new $H/novt.new \
+    && { [ ! -e $N/bin/lector-c ] || { mkdir -p $H/lector-c && cp $N/bin/lector-c $H/lector-c/lector-c.new && chmod 755 $H/lector-c/lector-c.new && mv $H/lector-c/lector-c.new $H/lector-c/lector-c; }; } \
+    && sh entrar.sh "cd /root && $LUA"
+fi || { echo 'binarios faltantes o corruptos (o chequeo lua fallido): se relanza la sesion anterior'; cd /data/linux; setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null & exit 1; }
 for q in luajit icewm pcmanfm badwolf svkbd-mobile-intl; do p=$(pidof $q) && kill $p; done; p=$(pidof barra) && kill $p; sleep 1; kill $(pidof botones) $(pidof Xorg); sleep 1
 mv $H/tableta.new $H/tableta; mv $H/botones.new $H/botones; mv $H/barra.new $H/barra; mv $H/novt.new $H/novt.so
 setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null &

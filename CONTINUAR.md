@@ -42,7 +42,7 @@ Este repo pasa a ser la fuente. **No usar `traer.sh`**: copia desde una carpeta 
 - Navegador: Badwolf (WebKitGTK). Se quitaron Firefox, YouTube (`yt`, yt-dlp), NetSurf y el modo GPU; ver README.
 - Seguridad del navegador: Badwolf corre como `navegador` (uid 1001, grupo `aid_inet`, `setpriv --nnp`), definido en `usuarios.sh` y lanzado en `ventana.sh`; sin sandbox de WebKit por el kernel 4.9.
 - Se quitaron también git, perl, neovim, nmap, zsh y demás herramientas de consola; queda lo que figura en `paquetes.txt`.
-- `gcc`, `musl-dev` y `linux-headers` se conservan: `reinicia.sh` compila `botones.c`, `papel.c`, `barra.c` (la barra inferior de Internet/Archivos, Xlib+Xft) y `novt.c`; `cabeceras.sh` baja las cabeceras de X11 a `/root/inc`. La tableta no lleva Python.
+- Compilacion (27-12-2026, tarde): TODO se compila en la PC (`pc/compilar-arm.sh`: rootfs Alpine armv7 + bwrap sin root + qemu-user; salida en `~/respaldos-tablet/build-arm/` con `SHA256SUMS` y `MANIFIESTO`). `pc/desplegar.sh` copia los binarios y `reinicia.sh` los instala sin invocar gcc; `COMPILAR_EN_TABLETA=1` mantiene el camino viejo (usa `tablet/cabeceras.sh`). `gcc`, `musl-dev` y `linux-headers` (~95 MB) ya no hacen falta en la tableta ni en `paquetes.txt`; siguen instalados solo porque `lector-c/probar.sh` aun compila alli. La tableta no lleva Python.
 - `/opt/glibc` **no** se puede borrar: es el cargador que usa el `luajit` de KOReader.
 
 ## Lo que no está en el repo
@@ -51,7 +51,7 @@ Los respaldos de las particiones originales de la tableta quedaron sólo en la P
 
 ## Todo en C: binario `tableta` (28-12-2026)
 
-Lo que corre en la tableta pasa de scripts sh a un solo binario estatico `tableta` (`tablet/tableta.c` + `t_*.c`, se compila en la tableta con `gcc -static` desde `reinicia.sh`; no se sube el binario). Subcomandos: `arranque` y `entrar` (lado Android: paradas de servicios por el socket de propiedades, montajes, `/dev`, WiFi en paralelo), `sesion` (Xorg, botones, IceWM, KOReader, sin sondeo de 1 s), `red`/`red-evento`, `sonido` (ioctl ALSA, sin amixer), `musica` y `musica-demonio` (posiciones de mpv, sin Lua).
+Lo que corre en la tableta pasa de scripts sh a un solo binario estatico `tableta` (`tablet/tableta.c` + `t_*.c`, se compila en la PC con `pc/compilar-arm.sh` y `reinicia.sh` lo instala; no se sube el binario). Subcomandos: `arranque` y `entrar` (lado Android: paradas de servicios por el socket de propiedades, montajes, `/dev`, WiFi en paralelo), `sesion` (Xorg, botones, IceWM, KOReader, sin sondeo de 1 s), `red`/`red-evento`, `sonido` (ioctl ALSA, sin amixer), `musica` y `musica-demonio` (posiciones de mpv, sin Lua).
 Los scripts viejos quedan como respaldo (`tablet/respaldo/`, `sesion.sh`, `abrir-lector.sh`, `sonido.sh`, `musica-mpv.lua`, `red-evento.sh`) hasta probar un arranque en frio; `lector.sh`, `entrar.sh`, `red.sh` y `musica.sh` son atajos de 3 lineas que usan el binario y, si falta o falla antes de abrir la sesion, el script viejo.
 `arranque/lector-arranque.c` (reemplazo de `/system/bin/lector-arranque.sh`) esta escrito y compila, pero NO instalado: `instala-arranque-c.sh` / `revierte-arranque.sh`.
 Falta: `ventana.sh`/`abrir.sh`/`paquetes.sh` (otro frente) y probar un reinicio completo.

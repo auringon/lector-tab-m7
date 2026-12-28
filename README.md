@@ -51,11 +51,10 @@ Si falla más de tres veces seguidas al arrancar, no abre el lector y deja adb a
 
 ### Quitar lo que sobra de Android (opcional)
 
-`dependencias.c` (C, se compila en la tableta con gcc) calcula en la tableta qué archivos de `/system` no se usan, y `aparta.sh` los mueve sin borrarlos:
+`dependencias.c` (C, precompilado en la PC: `build-arm/dependencias`, lo copia `desplegar.sh` a `/root` de Alpine) calcula en la tableta qué archivos de `/system` no se usan, y `aparta.sh` los mueve sin borrarlos:
 
 ```sh
-cp /data/linux/n/arranque/dependencias.c /data/linux/alpine/tmp/
-sh /data/linux/entrar.sh 'gcc -O2 -o /tmp/dependencias /tmp/dependencias.c && /tmp/dependencias /proc/1/root > /tmp/borrar.txt'
+sh /data/linux/entrar.sh '/root/dependencias /proc/1/root > /tmp/borrar.txt'
 sh /data/linux/n/arranque/aparta.sh /data/linux/alpine/tmp/borrar.txt
 # reiniciar y probar todo; si algo falla: aparta.sh volver
 sh /data/linux/n/arranque/aparta.sh borrar   # definitivo
@@ -82,8 +81,13 @@ En la tableta de referencia `/system` pasó de 362 MB a 72 MB.
 
 **Instalar desde cero:** ver *Instalación* (respaldar todas las particiones antes). **Restaurar:** `fastboot flash boot boot-ANTES.img` (o `dd` con adb root); si no arranca, modo BROM con mtkclient (`kernel/LEEME.md`).
 
-**Binarios:** en *Releases* están `botones`, `papel`, `barra` y `novt.so` (compilados de `tablet/*.c` con gcc/musl armhf en la tableta; sha256 en el Release). Sirven sólo en Alpine armv7 musl.
+**Binarios:** en *Releases* están `botones`, `papel`, `barra` y `novt.so` (compilados de `tablet/*.c` en la PC con `pc/compilar-arm.sh` (gcc/musl armhf de Alpine v3.25 bajo qemu-user); sha256 en el Release). Sirven sólo en Alpine armv7 musl.
 
 ## Licencia
 
 AGPL-3.0 (`LICENSE`), salvo `simpleui.koplugin/`, que es GPL-3.0. Ver `CREDITOS.md`.
+
+## Compilar (todo en la PC)
+
+La tableta **no compila nada**: `pc/compilar-arm.sh` arma en la PC un rootfs Alpine armv7 v3.25 (el mismo `minirootfs` de `armar.sh`, sha256 fijado) en `~/respaldos-tablet/alpine-armv7-build/`, lo ejecuta con `bwrap` (sin root) + `qemu-user`, instala los `-dev` y compila `tableta`, `botones`, `papel`, `barra`, `novt.so`, `lector-arranque`, `dependencias` y `lector-c` con el mismo gcc, musl y librerías (mismas versiones) que la tableta. Salida: `~/respaldos-tablet/build-arm/` con `SHA256SUMS` y `MANIFIESTO` (commit, versiones, tiempos); los binarios no se suben al repo. `pc/desplegar.sh` la llama sola y copia los binarios con `adb push`; `reinicia.sh` verifica el sha256 y los instala, sin invocar gcc. Camino de respaldo: `COMPILAR_EN_TABLETA=1 sh pc/desplegar.sh` (necesita `gcc`, `musl-dev`, `linux-headers` en la tableta y `tablet/cabeceras.sh`).
+Con esto `gcc`, `musl-dev` y `linux-headers` (~95 MB) ya no hacen falta para `reinicia.sh`, `armar.sh` ni `dependencias`; se pueden quitar de la tableta y de `paquetes.txt` cuando `lector-c/probar.sh` tambien compile en la PC.

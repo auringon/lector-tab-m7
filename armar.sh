@@ -36,9 +36,16 @@ T="$RAIZ/tablet"
 cp -r "$T/." "$ARMADO/n/"
 for f in papel.c ventana.sh abrir.sh preajustes.lua botones.c novt.c xorg.conf sesion.sh \
          parche.lua abrir-lector.sh red.sh red-evento.sh musica.sh musica-mpv.lua sonido.sh paquetes.sh escritorio/teclado.sh \
-         barra.c cabeceras.sh escritorio/abriendo.raw; do
+         barra.c escritorio/abriendo.raw; do
     cp "$T/$f" "$ARMADO/alpine/root/"
 done
+
+# Binarios: se compilan en la PC (pc/compilar-arm.sh, rootfs Alpine armv7 + qemu-user) y se copian al armado; la tableta no lleva gcc.
+sh "$RAIZ/pc/compilar-arm.sh"
+BA="${BUILD_ARM:-$HOME/respaldos-tablet/build-arm}"
+mkdir -p "$ARMADO/n/bin"; cp "$BA"/* "$ARMADO/n/bin/"
+for f in tableta botones barra papel lector-arranque dependencias; do cp "$BA/$f" "$ARMADO/alpine/root/$f"; done
+cp "$BA/novt.so" "$ARMADO/alpine/root/novt.so"
 cp "$T/entrar.sh" "$T/lector.sh" "$ARMADO/"
 chmod 755 "$ARMADO"/*.sh "$ARMADO"/alpine/root/*.sh
 cp "$T/escritorio/Xresources" "$ARMADO/alpine/root/.Xresources"

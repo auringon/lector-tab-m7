@@ -1,5 +1,5 @@
-# Paquetes de Alpine (armv7, v3.25) instalados en la tableta (minimo). Los de compilar (gcc, musl-dev,
-# linux-headers) hacen falta: reinicia.sh compila alli botones.c, papel.c, barra.c y novt.c
+# Paquetes de Alpine (armv7, v3.25) instalados en la tableta (minimo). gcc, musl-dev y linux-headers ya no se usan para el despliegue:
+# todo se compila en la PC (pc/compilar-arm.sh). Solo los usa el modo COMPILAR_EN_TABLETA=1 y lector-c/probar.sh; quitarlos despues.
 # (las cabeceras de X11/Xft las deja cabeceras.sh en /root/inc, sin paquetes -dev).
 adwaita-icon-theme
 alsa-utils

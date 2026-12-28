@@ -49,6 +49,9 @@ int ctl_leer(const char *ruta, char *buf, int n);            /* O_NOFOLLOW, arch
 
 /* acciones */
 void abrir_libro(const char *ruta);
+void leer_guardar_todo(void);
+void musica_abrir(int audiolibros);
+void teclado_abrir(const char *titulo, const char *inicial, int clave, void (*ok)(const char *), void (*cancelar)(void));
 void abrir_ruta_externa(const char *que);   /* navegador | archivos | terminal */
 void apagar(const char *orden);             /* apagar | reiniciar */
 #endif

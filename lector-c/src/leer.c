@@ -47,7 +47,10 @@ static void ir_pag(int n) {
 
 void abrir_libro(const char *r0) {
     char rr[PATH_MAX], r[600];
-    if (!realpath(r0, rr) || strncmp(rr, "/root/libros/", 13)) { ui_mensaje("Ruta de libro no permitida"); return; }
+    char base[PATH_MAX], pre[PATH_MAX + 2];
+    if (!realpath(LIBROS, base)) snprintf(base, sizeof base, "%s", LIBROS);
+    snprintf(pre, sizeof pre, "%s/", base);
+    if (!realpath(r0, rr) || strncmp(rr, pre, strlen(pre))) { ui_mensaje("Ruta de libro no permitida"); return; }
     snprintf(r, sizeof r, "%s", rr);
     ui_ocupado("Abriendo...");
     Reg *g = est_buscar(r);
@@ -64,6 +67,7 @@ void abrir_libro(const char *r0) {
         if (g->importado) p = (int)(g->pct * (npag > 1 ? npag - 1 : 0) + .5);
         else if (g->marca != -1 || hay_pdf) p = hay_pdf ? g->pagina : doc_desde_marca(d, (intptr_t)g->marca);
     }
+    if (getenv("LECTOR_DEV")) fprintf(stderr, "abrir %s: g=%p imp=%d pct=%.4f pag=%d marca=%ld npag=%d -> p=%d\n", r, (void *)g, g ? g->importado : -1, g ? g->pct : -1, g ? g->pagina : -1, g ? g->marca : -1, npag, p);
     if (p < 0 || p >= npag) p = 0;
     pag = p; Reg *n = est_tocar(r);
     if (!n->total) { n->total = npag; n->em = em; }

@@ -11,11 +11,11 @@
 #include <sys/stat.h>
 
 double pct_de(const Reg *r);
-#define RAIZ "/root/libros"
+#define RAIZ LIBROS
 #define RH 78
 typedef struct { char nombre[300]; char ruta[700]; int dir; long tam; } Ent;
 static Ent *ents; static int nents, cap_ents;
-static char dir_act[700] = RAIZ;
+static char dir_act[700];
 static Despl d_bib, d_hist;
 
 static const char *EXTS[] = { "epub", "pdf", "cbz", "xps", "fb2", "mobi", "txt", "html", "htm", NULL };
@@ -56,7 +56,7 @@ static void escanear(void) {
     }
     closedir(d); qsort(ents, nents, sizeof *ents, cmp_ent);
 }
-static void bib_entrar(void) { escanear(); d_bib.off = 0; }
+static void bib_entrar(void) { if (!dir_act[0]) snprintf(dir_act, sizeof dir_act, "%s", RAIZ); escanear(); d_bib.off = 0; }
 
 static void tam_txt(long t, char *b, size_t n) {
     if (t > 1 << 20) snprintf(b, n, "%.1f MB", t / 1048576.0); else snprintf(b, n, "%ld KB", t / 1024 + 1);
@@ -70,6 +70,7 @@ static void fila_libro(int y, const char *titulo, const char *sub, double pct, i
 
 static void bib_dibujar(void) {
     g_rect(0, 0, AN, AL, C_FONDO);
+    if (!dir_act[0]) snprintf(dir_act, sizeof dir_act, "%s", RAIZ);
     const char *n = strrchr(dir_act, '/'); n = n && strcmp(dir_act, RAIZ) ? n + 1 : "Biblioteca";
     cab_dibujar(n, NULL);
     int y0 = TOP_H, vis = AL - NAV_H - y0, sube = strcmp(dir_act, RAIZ) != 0;
@@ -88,7 +89,7 @@ static void bib_dibujar(void) {
             fila_libro(y, e->nombre, sub, r ? pct_de(r) : 0, r != NULL);
         }
     }
-    if (!nents && !sube) g_texto_c(F_UI, AN / 2, 300, "No hay libros en /root/libros", C_TENUE);
+    if (!nents && !sube) g_texto_c(F_UI, AN / 2, 300, "No hay libros en la biblioteca", C_TENUE);
     barra_despl(&d_bib, y0, vis);
     g_rect(0, y0 - TOP_H, 0, 0, C_FONDO);
     nav_dibujar(1);

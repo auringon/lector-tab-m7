@@ -51,13 +51,11 @@ static void inicio_dibujar(void) {
     if (nhist > 0) {
         Reg *r = &hist[0]; nombre_corto(r->ruta, b, sizeof b);
         dibujar_tapa(r->ruta, 22, CARD_Y + 8, 130, 190, b);
-        int lin = g_parrafo(F_GRANDE, 172, CARD_Y + 8, AN - 194, b, C_TEXTO, 4);
-        int y = CARD_Y + 8 + lin * g_alto(F_GRANDE) + 8;
-        if (r->total > 0) snprintf(s, sizeof s, "Página %d de %d", r->importado ? (int)(r->pct * r->total) + 1 : r->pagina + 1, r->total);
+        g_parrafo(F_NEG, 172, CARD_Y + 8, AN - 194, b, C_TEXTO, 3);
+        if (r->total > 0) snprintf(s, sizeof s, "Página %d de %d  ·  %d %%", r->importado ? (int)(r->pct * r->total) + 1 : r->pagina + 1, r->total, (int)(pct_de(r) * 100));
         else snprintf(s, sizeof s, "%d %% leído", (int)(pct_de(r) * 100));
-        g_texto(F_PEQ, 172, y, s, C_TENUE);
-        barra_progreso(172, y + 30, AN - 194, 8, pct_de(r));
-        snprintf(s, sizeof s, "%d %%", (int)(pct_de(r) * 100)); g_texto(F_PEQ, 172, y + 46, s, C_TEXTO);
+        g_texto(F_PEQ, 172, CARD_Y + 100, s, C_TENUE);
+        barra_progreso(172, CARD_Y + 134, AN - 194, 8, pct_de(r));
         boton(172, CARD_Y + 198 - 54, 200, 54, "Continuar", 1);
     } else {
         g_texto(F_UI, 22, CARD_Y + 20, "Todavía no abriste ningún libro.", C_TENUE);

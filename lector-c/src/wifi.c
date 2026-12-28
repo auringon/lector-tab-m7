@@ -1,4 +1,174 @@
+/* Pantalla de WiFi: habla con wpa_supplicant por su socket (/run/wpa/wlan0); no pasa claves por la linea de ordenes. */
 #include "ui.h"
-static void d(void) { g_rect(0, 0, AN, AL, C_FONDO); cab_dibujar("WiFi", NULL); g_texto(F_UI, 22, 100, "Pendiente (E3)", C_TENUE); nav_dibujar(-1); }
-static void t(int x, int y) { if (!nav_tocar(x, y)) ir(&P_inicio); }
-Pantalla P_wifi = { d, t, NULL, NULL, NULL, NULL };
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+void teclado_abrir(const char *t, const char *inicial, int clave, void (*ok)(const char *), void (*cancelar)(void));
+#define SOCK_WPA "/run/wpa/wlan0"
+
+/* ---- cliente wpa ---- */
+static int wpa(const char *orden, char *resp, int n) {
+    struct sockaddr_un a = { AF_UNIX }, b = { AF_UNIX };
+    snprintf(b.sun_path, sizeof b.sun_path, "%s", SOCK_WPA);
+    snprintf(a.sun_path, sizeof a.sun_path, "/tmp/lector-c-wpa.%d", (int)getpid());
+    int s = socket(AF_UNIX, SOCK_DGRAM, 0); if (s < 0) return -1;
+    unlink(a.sun_path);
+    if (bind(s, (void *)&a, sizeof a) || chmod(a.sun_path, 0600) || connect(s, (void *)&b, sizeof b)) { close(s); unlink(a.sun_path); return -1; }
+    struct timeval tv = { 1, 0 }; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    int r = -1;
+    if (send(s, orden, strlen(orden), 0) > 0) { int k = (int)recv(s, resp, n - 1, 0); if (k >= 0) { resp[k] = 0; r = k; } }
+    close(s); unlink(a.sun_path);
+    return r;
+}
+static void hexdec(const char *s, char *o, int n) { /* \xNN del ssid */
+    int k = 0;
+    while (*s && k < n - 1) {
+        if (s[0] == '\\' && s[1] == 'x' && s[2] && s[3]) { char h[3] = { s[2], s[3], 0 }; o[k++] = (char)strtol(h, NULL, 16); s += 4; }
+        else o[k++] = *s++;
+    }
+    o[k] = 0;
+}
+
+typedef struct { char ssid[80]; int dbm, clave, guardada, conectada, id; char marcas[120]; } Red;
+static Red redes[40]; static int nredes;
+static char fase[40], ip[40], essid[80]; static int encendido, tick;
+static Despl desp; static char aviso_txt[100];
+static Red intento; static int en_intento, n_intento, intento_nueva;
+
+static int nivel(int dbm) { return dbm > -55 ? 4 : dbm > -67 ? 3 : dbm > -78 ? 2 : 1; }
+
+static void leer(void) {
+    static char b[16384]; fase[0] = ip[0] = essid[0] = 0;
+    encendido = wpa("STATUS", b, sizeof b) >= 0;
+    nredes = 0; if (!encendido) return;
+    for (char *l = strtok(b, "\n"); l; l = strtok(NULL, "\n")) {
+        if (!strncmp(l, "wpa_state=", 10)) snprintf(fase, sizeof fase, "%s", l + 10);
+        else if (!strncmp(l, "ip_address=", 11)) snprintf(ip, sizeof ip, "%s", l + 11);
+        else if (!strncmp(l, "ssid=", 5)) hexdec(l + 5, essid, sizeof essid);
+    }
+    static char g[8192]; static char ids[40][2][80]; int ng = 0;
+    if (wpa("LIST_NETWORKS", g, sizeof g) > 0) {
+        char *sp; for (char *l = strtok_r(g, "\n", &sp); l; l = strtok_r(NULL, "\n", &sp)) {
+            char *id = l, *t1 = strchr(l, '\t'); if (!t1 || !(*id >= '0' && *id <= '9')) continue; *t1++ = 0;
+            char *t2 = strchr(t1, '\t'); if (t2) *t2 = 0;
+            if (ng < 40) { snprintf(ids[ng][0], 80, "%s", id); hexdec(t1, ids[ng][1], 80); ng++; }
+        }
+    }
+    if (wpa("SCAN_RESULTS", b, sizeof b) <= 0) return;
+    char *sp; for (char *l = strtok_r(b, "\n", &sp); l; l = strtok_r(NULL, "\n", &sp)) {
+        char *t[5], *p = l; int k = 0; t[0] = p;
+        while (k < 4 && (p = strchr(p, '\t'))) { *p++ = 0; t[++k] = p; }
+        if (k < 4) continue;
+        Red r; memset(&r, 0, sizeof r); hexdec(t[4], r.ssid, sizeof r.ssid); r.dbm = atoi(t[2]); snprintf(r.marcas, sizeof r.marcas, "%s", t[3]);
+        if (!r.ssid[0] || r.ssid[0] < 32 || !strncmp(r.ssid, "NVRAM WARNING", 13)) continue;
+        r.clave = strstr(r.marcas, "WPA") || strstr(r.marcas, "RSN") || strstr(r.marcas, "SAE") || strstr(r.marcas, "WEP");
+        r.id = -1; for (int i = 0; i < ng; i++) if (!strcmp(ids[i][1], r.ssid)) { r.guardada = 1; r.id = atoi(ids[i][0]); }
+        r.conectada = !strcmp(fase, "COMPLETED") && !strcmp(r.ssid, essid);
+        int dup = -1; for (int i = 0; i < nredes; i++) if (!strcmp(redes[i].ssid, r.ssid)) dup = i;
+        if (dup >= 0) { if (redes[dup].dbm < r.dbm) redes[dup] = r; continue; }
+        if (nredes < 40) redes[nredes++] = r;
+    }
+    for (int i = 0; i < nredes; i++) for (int j = i + 1; j < nredes; j++) {
+        Red *a = &redes[i], *b2 = &redes[j]; int sw = 0;
+        if (a->conectada != b2->conectada) sw = b2->conectada; else if (nivel(a->dbm) != nivel(b2->dbm)) sw = nivel(b2->dbm) > nivel(a->dbm); else sw = strcmp(a->ssid, b2->ssid) > 0;
+        if (sw) { Red t = *a; *a = *b2; *b2 = t; }
+    }
+}
+
+static void aviso_w(const char *s) { snprintf(aviso_txt, sizeof aviso_txt, "%s", s); ui_mensaje(s); }
+static void conectar(Red *r, const char *clave) {
+    char o[400], b[200]; int id = r->id, nueva = 0;
+    if (id < 0) {
+        if (wpa("ADD_NETWORK", b, sizeof b) <= 0 || !(b[0] >= '0' && b[0] <= '9')) { aviso_w("No se pudo conectar"); return; }
+        id = atoi(b); nueva = 1;
+        char hex[200] = ""; for (const char *p = r->ssid; *p; p++) { char h[4]; snprintf(h, sizeof h, "%02x", (unsigned char)*p); strcat(hex, h); }
+        snprintf(o, sizeof o, "SET_NETWORK %d ssid %s", id, hex); int a = wpa(o, b, sizeof b) > 0 && !strncmp(b, "OK", 2);
+        if (clave) snprintf(o, sizeof o, "SET_NETWORK %d psk \"%s\"", id, clave); else snprintf(o, sizeof o, "SET_NETWORK %d key_mgmt NONE", id);
+        int c = wpa(o, b, sizeof b) > 0 && !strncmp(b, "OK", 2); memset(o, 0, sizeof o);
+        if (!a || !c) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", id); wpa(o, b, sizeof b); aviso_w("No se pudo usar esa clave"); return; }
+    }
+    snprintf(o, sizeof o, "SELECT_NETWORK %d", id); wpa(o, b, sizeof b);
+    intento = *r; intento.id = id; intento_nueva = nueva; en_intento = 1; n_intento = 0; redibujar();
+}
+static Red elegida;
+static void clave_ok(const char *c) { if (strlen(c) < 8 || strlen(c) > 63) { aviso_w("La clave tiene entre 8 y 63 caracteres"); return; } conectar(&elegida, c); }
+static void olvidar_si(void) { char o[60], b[100]; snprintf(o, sizeof o, "REMOVE_NETWORK %d", elegida.id); wpa(o, b, sizeof b); wpa("SAVE_CONFIG", b, sizeof b); leer(); }
+static void conectar_guardada(void) { conectar(&elegida, NULL); }
+
+static void alternar(void) {
+    char c[80]; snprintf(c, sizeof c, "if [ -x /root/tableta ]; then /root/tableta red %s; else sh /root/red.sh %s; fi > /root/red.txt 2>&1 &", encendido ? "no" : "si", encendido ? "no" : "si");
+    ui_correr(c); snprintf(aviso_txt, sizeof aviso_txt, encendido ? "Apagando…" : "Encendiendo…");
+    tick = -6; encendido = !encendido; redibujar();
+}
+
+#define RH 74
+static void w_dibujar(void) {
+    char b[200];
+    g_rect(0, 0, AN, AL, C_FONDO);
+    cab_dibujar("WiFi", NULL);
+    g_redondo_borde(22, 76, AN - 44, 84, 14, 2, C_LINEA, C_PANEL);
+    g_texto(F_NEG, 42, 88, encendido ? "WiFi encendido" : "WiFi apagado", C_TEXTO);
+    if (en_intento) snprintf(b, sizeof b, "Conectando a %s…", intento.ssid);
+    else if (!encendido) snprintf(b, sizeof b, "%s", aviso_txt[0] && tick < 0 ? aviso_txt : "Tocá para encenderlo");
+    else if (!strcmp(fase, "COMPLETED")) snprintf(b, sizeof b, "%s %s", ip[0] ? "Conectado a" : "Buscando dirección en", essid);
+    else snprintf(b, sizeof b, "%s", nredes ? "Tocá una red para conectarte" : "Buscando redes…");
+    g_texto_ajustado(F_PEQ, 42, 122, AN - 150, b, C_TENUE);
+    g_redondo(AN - 22 - 84, 100, 64, 36, 18, encendido ? C_TEXTO : C_LINEA);
+    g_redondo(AN - 22 - 84 + (encendido ? 32 : 4), 104, 28, 28, 14, encendido ? C_FONDO : C_TENUE);
+    int y0 = 176, vis = AL - NAV_H - y0;
+    desp.visible = vis; desp.contenido = nredes * RH; despl_limitar(&desp);
+    for (int i = 0; i < nredes; i++) {
+        int y = y0 + i * RH - desp.off; if (y + RH < y0 || y > y0 + vis) continue;
+        Red *r = &redes[i];
+        for (int k = 0; k < 4; k++) g_rect(32 + k * 8, y + 44 - k * 6, 5, 6 + k * 6, k < nivel(r->dbm) ? C_TEXTO : C_LINEA);
+        g_texto_ajustado(r->conectada ? F_NEG : F_UI, 88, y + 10, AN - 130, r->ssid, C_TEXTO);
+        g_texto(F_PEQ, 88, y + 40, r->conectada ? "Conectada" : r->guardada ? "Guardada" : r->clave ? "Con clave" : "Abierta", C_TENUE);
+        g_rect(22, y + RH - 1, AN - 44, 1, C_LINEA);
+    }
+    barra_despl(&desp, y0, vis);
+    nav_dibujar(-1);
+}
+static void w_tocar(int x, int y) {
+    if (nav_tocar(x, y)) return;
+    if (y >= 76 && y < 160) { if (!en_intento) alternar(); return; }
+    if (!encendido || en_intento || y < 176) return;
+    int i = (y - 176 + desp.off) / RH; if (i < 0 || i >= nredes) return;
+    Red *r = &redes[i]; elegida = *r;
+    if (r->guardada) {
+        if (r->conectada) ui_confirmar("Estás conectado a esta red. ¿Olvidarla?", "Olvidar", olvidar_si);
+        else ui_confirmar("Red guardada: ¿conectar?", "Conectar", conectar_guardada);
+    } else if (strstr(r->marcas, "WEP") || (strstr(r->marcas, "EAP") && !strstr(r->marcas, "PSK"))) aviso_w("Ese tipo de red no está soportado");
+    else if (strstr(r->marcas, "SAE") && !strstr(r->marcas, "PSK")) aviso_w("Esa red exige WPA3 y la tablet no lo soporta");
+    else if (r->clave) { char t[120]; snprintf(t, sizeof t, "Clave de %s", r->ssid); teclado_abrir(t, "", 1, clave_ok, NULL); }
+    else conectar(r, NULL);
+}
+static void w_arr(int x, int y, int dx, int dy, int fase_) { (void)x; (void)y; (void)dx; despl_arrastrar(&desp, dy, fase_); }
+static void w_reloj(void) {
+    tick++;
+    if (tick < 0) return;
+    if (tick % 3 == 0 || en_intento) {
+        char b[100]; if (encendido && !en_intento && tick % 15 == 0) wpa("SCAN", b, sizeof b);
+        leer();
+        if (en_intento) {
+            n_intento++;
+            if (!strcmp(fase, "COMPLETED") && !strcmp(essid, intento.ssid) && (ip[0] || n_intento > 10)) {
+                en_intento = 0; wpa("ENABLE_NETWORK all", b, sizeof b); wpa("SAVE_CONFIG", b, sizeof b);
+                if (!ip[0]) aviso_w("Conectó, pero el router no dio dirección");
+            } else if (n_intento > 14) {
+                en_intento = 0; char o[60]; if (intento_nueva) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", intento.id); wpa(o, b, sizeof b); }
+                wpa("ENABLE_NETWORK all", b, sizeof b); leer();
+                if (intento_nueva && intento.clave) { elegida = intento; char t[120]; snprintf(t, sizeof t, "Clave de %s (revisala)", intento.ssid); teclado_abrir(t, "", 1, clave_ok, NULL); }
+                else aviso_w("No se pudo conectar");
+            }
+        }
+        redibujar();
+    }
+}
+static void w_entrar(void) { char b[100]; leer(); if (encendido) wpa("SCAN", b, sizeof b); tick = 0; desp.off = 0; }
+Pantalla P_wifi = { w_dibujar, w_tocar, w_arr, w_reloj, w_entrar, NULL };

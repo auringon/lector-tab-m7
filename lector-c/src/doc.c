@@ -22,8 +22,13 @@ Doc *doc_abrir(const char *ruta, int ancho, int alto, int margen, int em) {
     if (!d->ctx) { free(d); return NULL; }
     fz_try(d->ctx) {
         fz_register_document_handlers(d->ctx);
+#if FZ_VERSION_MAJOR == 1 && FZ_VERSION_MINOR < 28
+        fz_set_use_document_css(d->ctx, 1); fz_set_user_css(d->ctx, CSS);
+        d->d = fz_open_document(d->ctx, ruta);
+#else
         d->d = fz_open_document(d->ctx, ruta);
         fz_style_document(d->ctx, d->d, 1, CSS);
+#endif
         d->reflujo = fz_is_document_reflowable(d->ctx, d->d);
         if (d->reflujo) fz_layout_document(d->ctx, d->d, (float)d->lw, (float)alto, (float)em);
         d->npag = fz_count_pages(d->ctx, d->d);

@@ -3,6 +3,8 @@
 #define ESTADO_H
 #include <stdint.h>
 #define MAXH 200
+extern const char *LIBROS;   /* /root/libros (o $LECTOR_LIBROS en pruebas) */
+extern char DIRCONF[200];    /* /root/.config/lector-c (o $LECTOR_CONF) */
 typedef struct {
     char ruta[600];
     long t;          /* ultima lectura (epoch) */

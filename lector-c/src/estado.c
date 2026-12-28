@@ -9,8 +9,10 @@
 
 Reg hist[MAXH];
 int nhist;
-Ajustes aj = { 22, 0, 20, 0 };
-static const char *DIR = "/root/.config/lector-c";
+Ajustes aj = { 22, 1, 20, 0 };
+const char *LIBROS = "/root/libros";
+char DIRCONF[200] = "/root/.config/lector-c";
+#define DIR DIRCONF
 #define BR "/sys/class/leds/lcd-backlight/brightness"
 
 static void ruta_de(char *b, size_t n, const char *f) { snprintf(b, n, "%s/%s", DIR, f); }
@@ -52,7 +54,11 @@ static void importar_koreader(void) {
 }
 
 void est_cargar(void) {
-    char b[300]; mkdir("/root/.config", 0755); mkdir(DIR, 0755);
+    char b[300]; const char *e;
+    if ((e = getenv("LECTOR_LIBROS"))) LIBROS = e;
+    if ((e = getenv("LECTOR_CONF"))) snprintf(DIRCONF, sizeof DIRCONF, "%s", e);
+    else mkdir("/root/.config", 0755);
+    mkdir(DIR, 0755);
     ruta_de(b, sizeof b, "ajustes.txt");
     FILE *f = fopen(b, "r");
     if (f) { char l[100]; int v; while (fgets(l, sizeof l, f)) {
@@ -62,7 +68,7 @@ void est_cargar(void) {
     aj.brillo = est_leer_brillo();
     ruta_de(b, sizeof b, "historial.tsv");
     f = fopen(b, "r");
-    if (!f) { importar_koreader(); est_guardar_hist(); return; }
+    if (!f) { if (!getenv("LECTOR_CONF")) importar_koreader(); est_guardar_hist(); return; }
     char l[1400];
     while (fgets(l, sizeof l, f) && nhist < MAXH) {
         Reg *r = &hist[nhist]; memset(r, 0, sizeof *r);
@@ -98,7 +104,10 @@ int est_leer_brillo(void) {
     FILE *f = fopen(BR, "r"); int v = 150; if (f) { if (fscanf(f, "%d", &v) != 1) v = 150; fclose(f); } return v;
 }
 void est_poner_brillo(int v) {
-    if (v < 1) v = 1; if (v > 255) v = 255;
+    if (v < 1) v = 1;
+    if (v > 255) v = 255;
+    aj.brillo = v;
+    if (getenv("LECTOR_CONF")) return;
     FILE *f = fopen(BR, "w"); if (f) { fprintf(f, "%d", v); fclose(f); }
     f = fopen("/root/.brillo", "w"); if (f) { fprintf(f, "%d", v); fclose(f); }
     aj.brillo = v;

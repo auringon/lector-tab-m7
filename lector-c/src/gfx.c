@@ -117,25 +117,24 @@ void g_texto_ajustado(Fuente *f, int x, int y, int w, const char *s, u32 c) {
 int g_parrafo(Fuente *f, int x, int y, int w, const char *s, u32 c, int max) {
     int lineas = 0;
     while (*s && lineas < max) {
-        const char *ini = s, *fin = s, *p = s; int ancho = 0;
+        const char *p = s, *fin = s, *sig = s, *esp = NULL; int ancho = 0;
         while (*p) {
             const char *q = p; u32 cp = utf8(&q);
-            if (cp == '\n') { fin = p; p = q; break; }
+            if (cp == '\n') { fin = p; sig = q; break; }
             int av = glifo(f, cp)->av;
-            if (ancho + av > w && fin > ini) { break; }
-            ancho += av;
-            if (cp == ' ') fin = p; else if (ancho <= w) fin = q;
-            p = q;
-            if (!*p) fin = p;
+            if (ancho + av > w && p > s) {
+                if (esp) { fin = esp; sig = esp + 1; } else { fin = p; sig = p; }
+                break;
+            }
+            if (cp == ' ') esp = p;
+            ancho += av; p = q; fin = p; sig = p;
         }
-        if (!*p) fin = p;
-        if (fin == ini) fin = p > ini ? p : ini + 1;
-        char b[512]; int n = (int)(fin - ini); if (n > 500) n = 500;
-        memcpy(b, ini, n); b[n] = 0;
-        if (lineas == max - 1 && *p && *fin) { if (n > 497) n = 497; memcpy(b + n, "...", 4); }
+        char b[512]; int n = (int)(fin - s); if (n > 500) n = 500;
+        memcpy(b, s, n); b[n] = 0;
+        if (lineas == max - 1 && *sig) { if (n > 497) n = 497; memcpy(b + n, "...", 4); }
         g_texto(f, x, y + lineas * f->alto, b, c);
         lineas++;
-        s = fin; while (*s == ' ' || *s == '\n') s++;
+        s = sig; while (*s == ' ') s++;
     }
     return lineas;
 }

@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #define BR "/sys/class/leds/lcd-backlight/brightness"
+#define RUN(n) "/tmp/" n /* carpeta de los archivos de control (un solo lugar para cambiarla) */
 static int kf, tf, dormido, brillo = 150;
 static long long ahora(void) {
   struct timespec t; clock_gettime(CLOCK_BOOTTIME, &t);
@@ -27,12 +28,16 @@ static int leer(const char *p) {
   char b[32] = {0}; int f = open(p, O_RDONLY); if (f < 0) return -1;
   int r = read(f, b, 31); close(f); return r > 0 ? atoi(b) : -1;
 }
-/* bloqueos que dejan init y los servicios de fabrica: con uno solo no se puede suspender */
+/* bloqueos que dejan init y los servicios de fabrica: con uno solo no se puede suspender. Se lee la lista completa
+ * (no 512 bytes) y se sueltan solo los ajenos: los que empiezan con "tableta" son nuestros y se respetan. */
 static void liberar(void) {
-  char b[512]; int f = open("/sys/power/wake_lock", O_RDONLY); if (f < 0) return;
-  int r = read(f, b, 511); close(f); if (r <= 0) return;
+  static char b[8192]; int f = open("/sys/power/wake_lock", O_RDONLY); if (f < 0) return;
+  int r = read(f, b, sizeof b - 1); close(f); if (r <= 0) return;
   b[r] = 0;
-  for (char *q = strtok(b, " \n"); q; q = strtok(NULL, " \n")) esc("/sys/power/wake_unlock", q);
+  for (char *q = strtok(b, " \n"); q; q = strtok(NULL, " \n")) {
+    if (!strncmp(q, "tableta", 7)) continue;
+    if (esc("/sys/power/wake_unlock", q) > 0) printf("wake_lock liberado: %s\n", q);
+  }
 }
 /* Tactil: el panel habla multitactil tipo A sin ranuras; se traduce a tipo B, que Xorg entrega como toque real. */
 static int uf = -1, abajo, espera, sig;
@@ -110,10 +115,28 @@ static int crear(void) {
   }
   closedir(d); return -1;
 }
+/* escribe el pedido en un temporal y lo renombra: quien lo lee nunca ve un archivo a medias */
+static void pedir(const char *txt) {
+  char t[128]; snprintf(t, sizeof t, "%s.n", RUN("pedido"));
+  int f = open(t, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0600);
+  if (f < 0) return;
+  int ok = write(f, txt, strlen(txt)) == (ssize_t)strlen(txt);
+  if (close(f) || !ok || rename(t, RUN("pedido"))) unlink(t);
+}
+/* mpv vivo de verdad: el aviso "sonando" que queda de un mpv muerto no debe impedir suspender */
+static int suena(void) {
+  if (access(RUN("sonando"), F_OK)) return 0;
+  int p = 0; FILE *f = fopen(RUN("musica.pid"), "r");
+  if (f) { if (fscanf(f, "%d", &p) != 1) p = 0; fclose(f); }
+  char q[64], c[32] = ""; snprintf(q, sizeof q, "/proc/%d/comm", p);
+  if (p > 1 && (f = fopen(q, "r"))) { if (!fgets(c, sizeof c, f)) c[0] = 0; fclose(f); }
+  if (!strncmp(c, "mpv", 3)) return 1;
+  unlink(RUN("sonando")); return 0;
+}
 static int cargando(void) { return leer("/sys/class/power_supply/usb/online") > 0 || leer("/sys/class/power_supply/ac/online") > 0; }
 static void dormir(void) {
   int b = leer(BR); if (b > 0) brillo = b;
-  soltar(); close(open("/tmp/dormido", O_CREAT | O_WRONLY, 0600));
+  soltar(); close(open(RUN("dormido"), O_CREAT | O_WRONLY, 0600));
   esc(BR, "0"); esc("/sys/class/graphics/fb0/blank", "4");
   dormido = 1; puts("duerme");
 }
@@ -127,8 +150,8 @@ static void despertar(void) {
   }
   if (system("/root/papel")) puts("sin tono papel"); /* la tabla gamma puede perderse con la pantalla apagada */
   usleep(80000); sprintf(b, "%d", brillo); esc(BR, b);
-  unlink("/tmp/dormido"); dormido = 0; puts("despierta");
-  f = open("/tmp/pan", O_WRONLY | O_NONBLOCK); /* que el escritorio muestre lo que cambio durmiendo */
+  unlink(RUN("dormido")); dormido = 0; puts("despierta");
+  f = open(RUN("pan"), O_WRONLY | O_NONBLOCK); /* que el escritorio muestre lo que cambio durmiendo */
   if (f >= 0) { if (write(f, "x", 1) < 0) perror("pan"); close(f); }
 }
 int main(int c, char **v) {
@@ -138,13 +161,20 @@ int main(int c, char **v) {
   kf = open("/dev/input/event1", O_RDONLY | O_NONBLOCK);
   tf = open("/dev/input/event2", O_RDONLY | O_NONBLOCK);
   if (kf < 0 || tf < 0) { perror("input"); return 1; }
-  unlink("/tmp/dormido");
+  unlink(RUN("dormido"));
   if (crear()) { perror("tactil"); return 1; }
   ioctl(tf, EVIOCGRAB, 1); puts("tactil listo");
   struct pollfd p[2] = {{kf, POLLIN, 0}, {tf, POLLIN, 0}};
   struct input_event e[32];
   for (;;) {
-    poll(p, 2, 500);
+    /* despierta solo cuando hay algo que hacer: toque o tecla, fin del reposo, siguiente intento de suspender, o
+       el seguimiento de VOL+ y VOL- (antes un poll fijo de 500 ms = 7200 despertares por hora con la pantalla apagada) */
+    long long pp = -1, a0 = ahora();
+    if (dormido) pp = prox > a0 ? prox - a0 : 0;
+    else if (lim > 0) pp = ult + lim - a0 + 1 > 1 ? ult + lim - a0 + 1 : 1;
+    if (up && dn && (pp < 0 || pp > 250)) pp = 250;
+    if (pp > 60000) pp = 60000;
+    poll(p, 2, (int)pp);
     int n; long long t = ahora();
     while ((n = read(tf, e, sizeof e)) > 0) {
       if (!dormido) ult = t;
@@ -164,18 +194,18 @@ int main(int c, char **v) {
     if (up && dn) {
       if (!dos) dos = t;
       else if (t - dos > 3000) {
-        FILE *f = fopen("/tmp/pedido", "w");
-        if (f) { fputs("reiniciar\n", f); fclose(f); }
+        pedir("reiniciar\n");
         puts("reiniciar"); dos = t + 60000;
       }
     } else dos = 0;
     if (!dormido && lim > 0 && t - ult > lim) { dormir(); prox = t + 1500; }
-    if (dormido && t >= prox && !cargando() && access("/tmp/sonando", F_OK)) { /* con musica no se suspende */
-      /* enchufada solo apaga la pantalla: si no, el USB la despierta en bucle */
+    if (dormido && t >= prox) {
+      if (cargando() || suena()) { prox = ahora() + 5000; continue; }
+      /* con musica o cargador solo se apaga la pantalla (el USB la despertaria en bucle) */
       liberar();
       int r = esc("/sys/power/state", "mem");
       if (r != ant) { printf("suspender: %d\n", r); ant = r; }
-      prox = ahora() + 2000;
+      prox = ahora() + (r < 0 ? 5000 : 2000);
     }
   }
 }

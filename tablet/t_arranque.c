@@ -34,10 +34,13 @@ static int propiedad(const char *k, const char *v) {
   return r;
 }
 
-static void nodo(const char *origen, const char *destino) {
+/* Nodos del chroot: solo null, zero, full, random, urandom, tty y ptmx son 0666; fb0, input, audio, rtc0 y
+ * mtk_disp_mgr son 0600 root: Badwolf (uid navegador) no debe leer la pantalla ni los eventos de entrada.
+ * Root (tableta, botones, Xorg, KOReader, lector-c, mpv) sigue funcionando igual. */
+static void nodo(const char *origen, const char *destino, mode_t modo) {
   struct stat st;
   if (stat(origen, &st) < 0 || !S_ISCHR(st.st_mode)) return;
-  if (mknod(destino, S_IFCHR | 0666, st.st_rdev) == 0) chmod(destino, 0666);
+  if (mknod(destino, S_IFCHR | modo, st.st_rdev) == 0 || errno == EEXIST) chmod(destino, modo);
 }
 
 /* copia los nodos /dev/<sub>/<prefijo>* a <raiz>/dev/<sub>/ */
@@ -51,9 +54,30 @@ static void nodos_de(const char *raiz, const char *sub, const char *prefijo) {
     if (!strncmp(e->d_name, prefijo, strlen(prefijo))) {
       snprintf(o, sizeof o, "%s/%s", d, e->d_name);
       snprintf(t, sizeof t, "%s/dev/%s/%s", raiz, sub, e->d_name);
-      nodo(o, t);
+      nodo(o, t, 0600);
     }
   closedir(dir);
+}
+
+/* idempotente: deja los nodos ya montados con los modos restrictivos y quita los del modo GPU */
+static void endurecer_devs(const char *raiz) {
+  static const char *r600[] = { "fb0", "rtc0", "mtk_disp_mgr", NULL };
+  static const char *r666[] = { "null", "zero", "full", "random", "urandom", "tty", "ptmx", NULL };
+  char t[300];
+  for (int i = 0; r600[i]; i++) { snprintf(t, sizeof t, "%s/dev/%s", raiz, r600[i]); chmod(t, 0600); }
+  for (int i = 0; r666[i]; i++) { snprintf(t, sizeof t, "%s/dev/%s", raiz, r666[i]); chmod(t, 0666); }
+  snprintf(t, sizeof t, "%s/dev/mali", raiz); unlink(t);
+  snprintf(t, sizeof t, "%s/dev/ion", raiz); unlink(t);
+  static const char *subs[] = { "input", "snd" };
+  for (int i = 0; i < 2; i++) {
+    char d[300]; struct dirent *e;
+    snprintf(d, sizeof d, "%s/dev/%s", raiz, subs[i]);
+    chmod(d, 0700);
+    DIR *dir = opendir(d);
+    if (!dir) continue;
+    while ((e = readdir(dir))) if (e->d_name[0] != '.') { snprintf(t, sizeof t, "%s/%s", d, e->d_name); chmod(t, 0600); }
+    closedir(dir);
+  }
 }
 
 static void montar_devs(const char *raiz) {
@@ -67,13 +91,13 @@ static void montar_devs(const char *raiz) {
   mount("devpts", t, "devpts", 0, NULL);
   for (int i = 0; i < 7; i++) {
     snprintf(o, sizeof o, "/dev/%s", basicos[i]); snprintf(t, sizeof t, "%s/dev/%s", raiz, basicos[i]);
-    nodo(o, t);
+    nodo(o, t, 0666);
   }
-  snprintf(t, sizeof t, "%s/dev/fb0", raiz); nodo("/dev/graphics/fb0", t);
-  static const char *otros[] = { "mali", "ion", "rtc0", "mtk_disp_mgr" };
-  for (int i = 0; i < 4; i++) {
+  snprintf(t, sizeof t, "%s/dev/fb0", raiz); nodo("/dev/graphics/fb0", t, 0600);
+  static const char *otros[] = { "rtc0", "mtk_disp_mgr" }; /* sin mali ni ion: el modo GPU esta descontinuado */
+  for (int i = 0; i < 2; i++) {
     snprintf(o, sizeof o, "/dev/%s", otros[i]); snprintf(t, sizeof t, "%s/dev/%s", raiz, otros[i]);
-    nodo(o, t);
+    nodo(o, t, 0600);
   }
   nodos_de(raiz, "input", "event");
   nodos_de(raiz, "snd", "controlC");
@@ -88,16 +112,20 @@ static void preparar(const char *raiz) {
   char t[300];
   if (!es_montado(raiz)) {
     mount(raiz, raiz, NULL, MS_BIND, NULL);
-    mount(NULL, raiz, NULL, MS_REMOUNT | MS_BIND, NULL); /* /data es nosuid: sin la bandera, doas/su funcionan */
+    /* nodev y noatime; sin MS_NOSUID: /data es nosuid y sin la bandera doas/su funcionan */
+    if (mount(NULL, raiz, NULL, MS_REMOUNT | MS_BIND | MS_NODEV | MS_NOATIME, NULL)) perror("remount nodev,noatime");
   }
   snprintf(t, sizeof t, "%s/proc", raiz);
   if (!es_montado(t)) mount("proc", t, "proc", 0, NULL);
   snprintf(t, sizeof t, "%s/sys", raiz);
   if (!es_montado(t)) mount("sysfs", t, "sysfs", 0, NULL);
   snprintf(t, sizeof t, "%s/tmp", raiz);
-  if (!es_montado(t)) mount("tmpfs", t, "tmpfs", 0, NULL);
+  if (!es_montado(t)) mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=128m");
+  snprintf(t, sizeof t, "%s/run", raiz); /* tmpfs: aqui viven los archivos de control (/run/tableta, 0700 root) */
+  if (!es_montado(t)) mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV, "mode=755,size=8m");
   snprintf(t, sizeof t, "%s/dev", raiz);
   if (!es_montado(t)) montar_devs(raiz);
+  endurecer_devs(raiz);
 }
 
 int ejecutar_chroot(const char *raiz, const char *cmd) {

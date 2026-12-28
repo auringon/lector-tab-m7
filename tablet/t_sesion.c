@@ -85,9 +85,12 @@ int cmd_sesion(int argc, char **argv) {
   mkfifo("/tmp/pan", 0666);
   { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
   /* con 1 GB, matar el navegador/mpv a tiempo antes de que el sistema se congele */
-  if (!pid_de("earlyoom")) {
-    char *a[] = { "earlyoom", "-m", "6", "-s", "30", "-r", "0", "--prefer", "(badwolf|WebKit|mpv|xterm)",
-                  "--avoid", "(luajit|Xorg|cage|icewm)", NULL };
+  { int viejo = pid_de("earlyoom"); if (viejo) { kill(viejo, SIGTERM); dormir_ms(100); } } /* relanzar con los umbrales actuales */
+  {
+    /* avisa a 8 % de RAM libre y mata a 4 %; el swap (zram) no cuenta (-s 100). Solo se prefiere al navegador: mpv,
+       xterm y el lector no se sacrifican antes que el navegador */
+    char *a[] = { "earlyoom", "-m", "8,4", "-s", "100,100", "-r", "0", "--prefer", "^(badwolf|WebKit.*)$",
+                  "--avoid", "^(luajit|lector-c|Xorg|icewm|botones|tableta|mpv|wpa_supplicant|udhcpc|adbd|healthd)$", NULL };
     lanzar_en(a, "/root/earlyoom.txt");
   }
   { char *a[] = { "/root/papel", NULL }; pid_t p = lanzar_en(a, "/root/papel.txt"); waitpid(p, NULL, 0); } /* tono papel */

@@ -20,22 +20,26 @@
 // Sin esa bandera (escritorio) el hilo copia las filas que cambiaron de la memoria de Xorg a la pantalla.
 enum { PASO=2432, ANCHO=2400, ALTO=1024 };
 static char *volatile xmem; static int cano=-1;
-static void gris(char *d,const char *o){ // blanco y negro
+static void copiar(char *d,const char *o,int color){
   static unsigned l[ANCHO/4]; const unsigned char *p=(const unsigned char*)o;
-  for(int i=0;i<ANCHO/4;i++,p+=4) l[i]=((77u*p[0]+150u*p[1]+29u*p[2])>>8)*0x010101u|0xff000000u;
+  if(color){
+    memcpy(l,o,ANCHO);
+    for(int i=0;i<ANCHO/4;i++) l[i]|=0xff000000u;
+  } else for(int i=0;i<ANCHO/4;i++,p+=4) l[i]=((77u*p[0]+150u*p[1]+29u*p[2])>>8)*0x010101u|0xff000000u;
   memcpy(d,l,ANCHO); }
 static void *hilo_pan(void *x){
   int (*rio)(int,int,...)=dlsym(RTLD_NEXT,"ioctl"); struct fb_var_screeninfo v; char b[4096]; static char ant[ANCHO*ALTO];
   void *(*rmm)(void*,size_t,int,int,int,off_t)=dlsym(RTLD_NEXT,"mmap");
   int f=open("/dev/fb0",O_RDWR|O_CLOEXEC), n, todo=1; if(f<0) return 0;
   char *fb=rmm(0,PASO*ALTO,PROT_READ|PROT_WRITE,MAP_SHARED,f,0);
+  int color = !access("/root/.usar-lector-c", F_OK);
   while((n=read(cano,b,sizeof b))>0){ // junta los pedidos acumulados en uno
     if(!access("/run/tableta/dormido",F_OK)) continue;
     int pan=0;
     if(!access("/run/tableta/directo",F_OK)) { todo=1; pan=memchr(b,'x',n)!=0; }
     else if(xmem&&fb!=MAP_FAILED){
       for(int i=0;i<ALTO;i++){ char *o=xmem+i*PASO, *a=ant+i*ANCHO;
-        if(todo||memcmp(a,o,ANCHO)){ memcpy(a,o,ANCHO); gris(fb+i*PASO,a); pan=1; } }
+        if(todo||memcmp(a,o,ANCHO)){ memcpy(a,o,ANCHO); copiar(fb+i*PASO,a,color); pan=1; } }
       todo=0; if(memchr(b,'x',n)) pan=1; }
     if(pan&&!rio(f,FBIOGET_VSCREENINFO,&v)) rio(f,FBIOPAN_DISPLAY,&v); }
   return 0; }

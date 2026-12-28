@@ -65,7 +65,13 @@ void ui_soltar_shm(void) { if (usa_shm && shm.shmaddr) shmdt(shm.shmaddr); }
 void presentar(void) {
     if (sucio0 >= sucio1) return;
     int y0 = sucio0, y1 = sucio1; sucio0 = AL; sucio1 = 0;
-    memcpy(img->data + (size_t)y0 * img->bytes_per_line, lienzo + (size_t)y0 * AN, (size_t)(y1 - y0) * AN * 4);
+    int rb = img->red_mask == 0xff && img->green_mask == 0xff00 && img->blue_mask == 0xff0000;
+    for (int y = y0; y < y1; y++) {
+        u32 *dst = (u32 *)(img->data + (size_t)y * img->bytes_per_line);
+        const u32 *src = lienzo + (size_t)y * AN;
+        if (!rb) memcpy(dst, src, AN * sizeof *src);
+        else for (int x = 0; x < AN; x++) dst[x] = __builtin_bswap32(src[x]) >> 8;
+    }
     if (usa_shm) XShmPutImage(dpy, win, gc, img, 0, y0, 0, y0, AN, y1 - y0, False);
     else XPutImage(dpy, win, gc, img, 0, y0, 0, y0, AN, y1 - y0);
     XSync(dpy, False);

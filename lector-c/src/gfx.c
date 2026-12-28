@@ -185,7 +185,7 @@ void g_velo(int x, int y, int w, int h, int a) {
 
 void g_gris(const uint8_t *src, int sw, int sh, int ss, int dx, int dy, int dw, int dh, u32 papel, u32 tinta, int r) {
     if (dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0) return;
-    double e = (double)dw / sw, e2 = (double)dh / sh; if (e2 > e) e = e2;
+    double e = fmin((double)dw / sw, (double)dh / sh);
     double ox = (sw - dw / e) / 2, oy = (sh - dh / e) / 2;
     g_marcar(dy, dy + dh);
     for (int j = 0; j < dh; j++) {
@@ -194,7 +194,7 @@ void g_gris(const uint8_t *src, int sw, int sh, int ss, int dx, int dy, int dw, 
             int px = dx + i; if (px < 0 || px >= AN) continue;
             int cov = (r && (j < r || j >= dh - r) && (i < r || i >= dw - r)) ? cobertura(i, j, dw, dh, r, 15) : 255;
             if (!cov) continue;
-            int x0 = (int)(ox + i / e), x1 = (int)(ox + (i + 1) / e), y0 = (int)(oy + j / e), y1 = (int)(oy + (j + 1) / e);
+            int x0 = (int)floor(ox + i / e), x1 = (int)(ox + (i + 1) / e), y0 = (int)floor(oy + j / e), y1 = (int)(oy + (j + 1) / e);
             if (x1 <= x0) x1 = x0 + 1;
             if (y1 <= y0) y1 = y0 + 1;
             if (x0 < 0) x0 = 0;

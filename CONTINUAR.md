@@ -19,7 +19,6 @@ Este repo es la fuente (`traer.sh` se borró: copiaba desde una carpeta de la PC
 | Subir cambios a la tableta y relanzar el lector | `sh pc/desplegar.sh` |
 | Capturar la pantalla en `capturas/` | `sh pc/cap.sh nombre` |
 | Ejecutar una orden dentro de Alpine | `adb shell "sh /data/linux/entrar.sh 'orden'"` |
-| Simular un toque (pantalla de 600x1024) | `adb shell "sh /data/linux/n/toque.sh X Y"` |
 | Revisar antes de publicar | `sh revisar.sh` |
 
 - El tono crema se aplica en el chip de pantalla: no sale en las capturas.

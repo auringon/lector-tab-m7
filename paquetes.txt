@@ -30,6 +30,7 @@ python3
 python3-tkinter
 svkbd
 tmux
+xhost
 wpa_supplicant
 xdotool
 xf86-input-evdev

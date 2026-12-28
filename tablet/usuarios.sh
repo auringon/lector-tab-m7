@@ -14,3 +14,9 @@ chown emax:users /home/emax/.profile
 # libros accesibles para emax
 [ -e /home/emax/libros ] || ln -s /root/libros /home/emax/libros
 echo tableta > /etc/hostname
+# navegador: usuario sin privilegios para Badwolf (sin wheel/doas, sin grupos extra); perfil y cookies en su home
+id navegador > /dev/null 2>&1 || adduser -D -u 1001 -s /bin/sh navegador
+# Android (kernel con paranoid network): sin el grupo aid_inet (3003) no hay sockets de red; es el unico grupo extra
+grep -q '^aid_inet:' /etc/group || addgroup -g 3003 aid_inet
+addgroup navegador aid_inet 2> /dev/null
+mkdir -p /home/navegador; chown navegador:navegador /home/navegador; chmod 700 /home/navegador

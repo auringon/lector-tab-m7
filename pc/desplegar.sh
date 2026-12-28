@@ -6,6 +6,7 @@
 SRC=$(nativa "$RAIZ/tablet")
 BUILD_ARM="${BUILD_ARM:-$HOME/respaldos-tablet/build-arm}"
 sh "$RAIZ/pc/compilar-arm.sh" || { echo "no pude compilar en la PC" >&2; exit 1; }
+[ -f "$HOME/respaldos-tablet/ssh/known_hosts" ] || sh "$RAIZ/pc/ssh-clave.sh"
 "$ADB" shell rm -rf /data/linux/n
 "$ADB" push "$SRC/." /data/linux/n/ | tail -1
 "$ADB" push "$(nativa "$RAIZ/lector-c/fuentes")" /data/linux/n/ | tail -1

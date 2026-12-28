@@ -17,6 +17,8 @@ Pantalla P_term;
 #if defined(SOLO_FB) || defined(HAVE_VTERM)
 #include <vterm.h>
 #include <pty.h>
+#include <grp.h>
+#include <sys/prctl.h>
 #include <termios.h>
 #include <sys/ioctl.h>
 
@@ -61,7 +63,7 @@ static void leer_pty(void) {
     if (hubo) { if (off_sb) off_sb = 0; redibujar(); }
 }
 
-static void arrancar(const char *cmd, const char *dir) {
+static void arrancar(const char *cmd, const char *dir, int sinpriv) {
     liberar();
     vt = vterm_new(TROWS, TCOLS); vterm_set_utf8(vt, 1); vterm_output_set_callback(vt, salida, NULL);
     vs = vterm_obtain_screen(vt); vterm_screen_enable_altscreen(vs, 1);
@@ -79,6 +81,12 @@ static void arrancar(const char *cmd, const char *dir) {
         for (int i = 3; i < 1024; i++) close(i);
         signal(SIGPIPE, SIG_DFL); signal(SIGTERM, SIG_DFL); signal(SIGINT, SIG_DFL);
         setenv("TERM", "xterm-256color", 1); setenv("LANG", "C.UTF-8", 1); setenv("HOME", "/root", 1);
+        if (sinpriv) { /* internet: usuario "navegador" sin privilegios (uid 1001); el grupo aid_inet (3003) es lo que Android exige para tener red */
+            gid_t gs[1] = { 3003 };
+            if (setgroups(1, gs) || setgid(1001) || setuid(1001) || getuid() != 1001 || geteuid() != 1001 || setuid(0) == 0) _exit(126);
+            prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+            setenv("HOME", "/home/navegador", 1); dir = "/home/navegador";
+        }
         if (chdir(dir && *dir ? dir : "/root")) { int r = chdir("/"); (void)r; }
         if (cmd) execl("/bin/sh", "sh", "-c", cmd, (char *)NULL); else execl("/bin/sh", "sh", "-l", (char *)NULL);
         _exit(127);
@@ -89,11 +97,13 @@ static void arrancar(const char *cmd, const char *dir) {
     ctrl = mayus = pagina = off_sb = 0; cursor_vis = 1;
 }
 /* cmd NULL = shell; dir = carpeta inicial (NULL = /root) */
-void term_abrir(const char *cmd, const char *dir) {
+static void abrir_con(const char *cmd, const char *dir, int sinpriv) {
     if (actual != &P_term) previa = actual;
-    arrancar(cmd, dir);
+    arrancar(cmd, dir, sinpriv);
     if (vt) ir(&P_term);
 }
+void term_abrir(const char *cmd, const char *dir) { abrir_con(cmd, dir, 0); }
+void term_abrir_web(const char *cmd) { abrir_con(cmd, NULL, 1); }
 
 /* ---------- teclado en pantalla ---------- */
 enum { K_ESC = -1, K_TAB = -2, K_CTRL = -3, K_CC = -4, K_IZQ = -5, K_ABA = -6, K_ARR = -7, K_DER = -8, K_X = -9,
@@ -206,5 +216,6 @@ Pantalla P_term = { t_dibujar, t_tocar, t_arrastrar, t_reloj, NULL, NULL };
 
 #else
 void term_abrir(const char *cmd, const char *dir) { (void)cmd; (void)dir; ui_mensaje("Terminal no disponible en esta compilacion"); }
+void term_abrir_web(const char *cmd) { (void)cmd; ui_mensaje("Terminal no disponible en esta compilacion"); }
 Pantalla P_term = { NULL, NULL, NULL, NULL, NULL, NULL };
 #endif

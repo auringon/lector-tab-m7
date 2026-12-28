@@ -88,7 +88,7 @@ static void inicio_tocar(int x, int y) {
             case 2: musica_abrir(0); break;
             case 3: ir(&P_wifi); break;
             case 4: ir(&P_ajustes); break;
-            case 5: term_abrir("w3m -o confirm_qq=0 https://html.duckduckgo.com/html/", NULL); break;
+            case 5: term_abrir_web("w3m -o confirm_qq=0 https://html.duckduckgo.com/html/"); break;
             case 6: ir(&P_arch); break;
             case 7: term_abrir(NULL, NULL); break;
             case 8: menu_energia(); break;

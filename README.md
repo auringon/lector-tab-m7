@@ -22,7 +22,7 @@ Convierte la tableta en un lector: al encender abre Linux directo, sin Android n
 
 - **Terminal**: emulador libvterm, 60×32, historial arrastrando, teclado en pantalla con Esc/Tab/Ctrl/^C/flechas y símbolos. Es una shell de root (como `ssh`).
 - **Archivos**: carpetas, abrir libros en el lector, audio en Música, el resto con `less`, borrar con confirmación, "terminal aquí".
-- **Web**: `w3m` (navegador de texto, ~7 MB) dentro de la terminal. Sin JavaScript ni imágenes; sin video.
+- **Web**: `w3m` (navegador de texto, ~7 MB) dentro de la terminal, como el usuario sin privilegios `navegador` (uid 1001, solo el grupo de red `aid_inet`, sin nuevos privilegios). Sin JavaScript ni imágenes; sin video.
 - `pk buscar|instalar|quitar|actualizar|lista|info` instala paquetes de Alpine.
 
 ## Botones

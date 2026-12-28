@@ -80,6 +80,7 @@ void musica_tick(void);                  /* cada segundo desde el bucle principa
 int musica_volumen(int d);              /* cambia el volumen de la musica (+-) y devuelve el nuevo */
 void teclado_abrir(const char *titulo, const char *inicial, int clave, void (*ok)(const char *), void (*cancelar)(void));
 void term_abrir(const char *cmd, const char *dir);  /* terminal propia (cmd NULL = shell) */
+void term_abrir_web(const char *cmd);               /* igual, pero como el usuario sin privilegios "navegador" (internet) */
 extern int ui_fd_extra; extern void (*ui_extra_leer)(void); /* un fd mas que vigila el bucle principal */
 void apagar(const char *orden);             /* apagar | reiniciar */
 void menu_energia(void);                    /* dialogo de apagar/reiniciar */

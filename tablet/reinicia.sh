@@ -3,6 +3,8 @@ cd /data/linux; H=alpine/root; N=n
 for p in $(ps -A -o PID,ARGS | grep -E 'lector-arranque|lector\.sh|tableta (arranque|sesion)' | grep -v grep | awk '{print $1}'); do kill -9 $p; done
 cp $N/entrar.sh $N/lector.sh .
 cp $N/red.sh $N/musica.sh $N/paquetes.sh $H/; chmod 755 $H/*.sh
+# usuario sin privilegios para el navegador (w3m): uid 1001; aid_inet (3003) es el grupo que Android exige para tener red
+sh entrar.sh 'id navegador >/dev/null 2>&1 || adduser -D -u 1001 -s /bin/sh navegador; grep -q "^aid_inet:" /etc/group || addgroup -g 3003 aid_inet; addgroup navegador aid_inet 2>/dev/null; mkdir -p /home/navegador; chown 1001:1001 /home/navegador; chmod 700 /home/navegador' > /dev/null 2>&1
 mkdir -p alpine/usr/bin; cp $N/pk alpine/usr/bin/; chmod 755 alpine/usr/bin/pk
 mkdir -p alpine/usr/share/fonts/inter; cp $N/fuentes/*.ttf alpine/usr/share/fonts/inter/; chmod 755 alpine/usr/share/fonts/inter; chmod 644 alpine/usr/share/fonts/inter/*
 [ -e alpine/dev/mtk_disp_mgr ] || mknod -m 600 alpine/dev/mtk_disp_mgr c 235 0

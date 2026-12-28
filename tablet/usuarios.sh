@@ -1,5 +1,6 @@
-#!/bin/sh
-# Dentro de Alpine (idempotente): usuarios root y emax. emax puede usar doas sin clave; las claves se ponen con passwd.
+mkdir -p /etc/doas.d; echo 'permit persist :wheel as root' > /etc/doas.d/wheel.conf.n && chmod 600 /etc/doas.d/wheel.conf.n && mv /etc/doas.d/wheel.conf.n /etc/doas.d/wheel.conf#!/bin/sh
+# Dentro de Alpine (idempotente): usuarios root y emax. emax usa doas CON su clave (permit persist, sin nopass); la clave se
+# pone con passwd (nunca va en el repo). Sin clave la cuenta queda bloqueada y doas no sirve: el acceso root sigue siendo adb root.
 apk info -e doas > /dev/null || apk add --no-cache doas > /dev/null
 id emax > /dev/null 2>&1 || adduser -D -s /bin/bash -G users emax
 for g in wheel audio video input; do

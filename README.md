@@ -69,6 +69,20 @@ En la tableta de referencia `/system` pasó de 362 MB a 72 MB.
 - Falta probar la suspensión con batería, los auriculares y los botones de volumen.
 - Sin aceleración gráfica: la GPU Mali-400 sólo tiene driver para Android; el modo GPU se probó y se descartó (`gpu/LEEME.md`).
 
+## Compartir: qué funciona y qué se descartó
+
+**Funciona:** arranque directo al lector, WiFi, música, navegador Badwolf, archivos, brillo, reinicio por botones. `/system` pasó de 362 MB a 72 MB.
+
+**Descartado, con números:**
+
+- **GPU (Mali-400, modo libhybris + cage):** funcionaba, pero en reposo cage + composer gastaban ~22 % de un núcleo, no convivía con `botones` (apagado de pantalla) y exige el init de Android. Ver `gpu/LEEME.md`.
+- **Decodificador de video de MediaTek (OMX):** decodifica H.264 sólo hasta ~928x522 y no mejora al decodificador por software; por eso se quitó YouTube.
+- **Kernel propio:** no hay fuente verificada y el ahorro estimado es ~20-50 MB de 975 MB (2-5 %, estimación, no medición). Se recomienda reempaquetar el `boot.img` con el mismo kernel (`kernel/LEEME.md`, `KERNEL.md`). **El `boot.img` no se publica** (kernel GPLv2 sin fuente nuestra; sin probar).
+
+**Instalar desde cero:** ver *Instalación* (respaldar todas las particiones antes). **Restaurar:** `fastboot flash boot boot-ANTES.img` (o `dd` con adb root); si no arranca, modo BROM con mtkclient (`kernel/LEEME.md`).
+
+**Binarios:** en *Releases* están `botones`, `papel` y `novt.so` (compilados de `tablet/*.c` con gcc/musl armhf en la tableta; sha256 en el Release). Sirven sólo en Alpine armv7 musl.
+
 ## Licencia
 
 AGPL-3.0 (`LICENSE`), salvo `simpleui.koplugin/`, que es GPL-3.0. Ver `CREDITOS.md`.

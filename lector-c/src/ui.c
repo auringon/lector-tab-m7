@@ -10,6 +10,7 @@
 #define XK_Right 0xff53
 #endif
 #include <poll.h>
+#include <linux/input.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -452,6 +453,21 @@ static void guion_correr(const char *ruta) {
 
 static void term(int s) { (void)s; fin = 1; }
 
+/* Botones fisicos: VOL- pasa a la pagina siguiente y VOL+ a la anterior (el X de la tableta no ve /dev/input/event1) */
+static int kb_fd = -1;
+static void teclas_fisicas(void) {
+#ifndef SIN_X
+    if (kb_fd < 0) return;
+    struct input_event e[16];
+    ssize_t n;
+    while ((n = read(kb_fd, e, sizeof e)) > 0)
+        for (int i = 0; i < n / (int)sizeof e[0]; i++) {
+            if (e[i].type != EV_KEY || e[i].value != 1 || access("/run/tableta/dormido", F_OK) == 0) continue;
+            unsigned long k = e[i].code == KEY_VOLUMEDOWN ? XK_Next : e[i].code == KEY_VOLUMEUP ? XK_Prior : 0;
+            if (k && actual->tecla) { actual->tecla(k); pendiente = 1; }
+        }
+#endif
+}
 int main(int argc, char **argv) {
     signal(SIGTERM, term); signal(SIGINT, term); signal(SIGPIPE, SIG_IGN);
     est_cargar();
@@ -460,6 +476,9 @@ int main(int argc, char **argv) {
     g_iniciar(fd ? fd : "/usr/share/fonts/inter");
     g_tema(aj.oscuro);
     if (!g_inter(18, 0) || !g_inter(18, 1) || !g_serif(23, 0) || !g_iconos(22)) return 1;
+#ifndef SIN_X
+    kb_fd = open("/dev/input/event1", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+#endif
     ir(&P_inicio);
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--libro") && i + 1 < argc) abrir_libro(argv[++i]); }
     if (getenv("LECTOR_GUION")) { guion_correr(getenv("LECTOR_GUION")); leer_guardar_todo(); est_guardar_hist(); est_guardar_aj(); return 0; }
@@ -472,8 +491,9 @@ int main(int argc, char **argv) {
         if (time(NULL) != ult) { ult = time(NULL); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
         if (!fin) repintar_ahora();
         if (fin) break;
-        struct pollfd p = { ConnectionNumber(dpy), POLLIN, 0 };
-        poll(&p, 1, 1000);
+        struct pollfd p[2] = { { ConnectionNumber(dpy), POLLIN, 0 }, { kb_fd, POLLIN, 0 } };
+        poll(p, kb_fd >= 0 ? 2 : 1, 1000);
+        teclas_fisicas();
     }
     wifi_cerrar(); leer_guardar_todo(); est_guardar_hist(); est_guardar_aj();
     return codigo_salida;

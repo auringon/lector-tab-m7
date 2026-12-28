@@ -9,4 +9,5 @@ const Meta *meta_get(const char *ruta);    /* titulo y autor guardados; ok = 0 s
 void tapa_crear(const char *ruta, Doc *d); /* al abrir el libro: guarda tapa (pagina 1) y metadatos */
 void tapas_fondo(const char **rutas, int n); /* proceso hijo de baja prioridad: crea las que falten */
 int tapas_trabajando(void);                  /* 1 mientras el hijo sigue; al terminar devuelve 0 una vez mas con *cambio */
+int tapas_hubo_cambio(void);                /* hay portadas nuevas desde la ultima vez (pedir repintar) */
 #endif

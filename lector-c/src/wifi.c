@@ -176,6 +176,7 @@ static const char *seguridad(const Red *r) {
     if (strstr(r->marcas, "RSN") || strstr(r->marcas, "WPA2")) return "WPA2";
     return "WPA";
 }
+void wifi_refrescar(void) { leer(); }
 const char *wifi_ssid_actual(void) { return encendido && !strcmp(fase, "COMPLETED") ? essid : ""; }
 static int lista_vis(int *v) { int n = 0; for (int i = 0; i < nredes; i++) if (!redes[i].conectada) v[n++] = i; return n; }
 static Red *conectada_red(void) { for (int i = 0; i < nredes; i++) if (redes[i].conectada) return &redes[i]; return NULL; }

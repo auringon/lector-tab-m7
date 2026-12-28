@@ -457,7 +457,7 @@ int main(int argc, char **argv) {
     time_t ult = 0;
     while (!fin) {
         while (XPending(dpy)) { XEvent e; XNextEvent(dpy, &e); evento(&e); if (fin) break; }
-        if (time(NULL) != ult) { ult = time(NULL); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
+        if (time(NULL) != ult) { ult = time(NULL); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
         if (!fin) repintar_ahora();
         if (fin) break;
         struct pollfd p = { ConnectionNumber(dpy), POLLIN, 0 };

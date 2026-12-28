@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 const char *wifi_ssid_actual(void);
+void wifi_refrescar(void);
 static int brillo_arr;
 
 static void a_dibujar(void) {
@@ -72,4 +73,5 @@ static void a_arr(int x, int y, int dx, int dy, int fase) {
     double v = (x - 80) / 440.0; if (v < 0) v = 0; if (v > 1) v = 1;
     est_poner_brillo(1 + (int)(v * 254));
 }
-Pantalla P_ajustes = { a_dibujar, a_tocar, a_arr, NULL, NULL, NULL };
+static void a_entrar(void) { wifi_refrescar(); }
+Pantalla P_ajustes = { a_dibujar, a_tocar, a_arr, NULL, a_entrar, NULL };

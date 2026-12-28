@@ -155,11 +155,8 @@ static void bib_tocar(int x, int y) {
     char r[700]; snprintf(r, sizeof r, "%s", libs[vista[k]].ruta); abrir_libro(r);
 }
 static void bib_arr(int x, int y, int dx, int dy, int fase) { (void)x; (void)y; (void)dx; despl_arrastrar(&d_bib, dy, fase); }
-static void bib_reloj(void) { /* tapas nuevas del proceso de fondo / libros nuevos */
-    static int antes;
-    int t = tapas_trabajando();
-    if (antes && !t) redibujar();
-    antes = t;
+static void bib_reloj(void) { /* portadas nuevas / libros nuevos (el avance del hijo lo hace el bucle principal) */
+    if (tapas_hubo_cambio()) redibujar();
     static time_t visto; struct stat st; if (stat(LIBROS, &st)) return;
     if (visto && st.st_mtime != visto) { escanear(); redibujar(); }
     visto = st.st_mtime;

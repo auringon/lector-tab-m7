@@ -75,7 +75,7 @@ void tapa_crear(const char *ruta, Doc *d) { /* el libro lo abrio el usuario: ya 
 #define NOBODY 65534
 typedef struct { char titulo[160], autor[100]; int w, h; } Cab;
 static char **cola; static int ncola, icola;
-static pid_t hijo; static int pfd = -1; static time_t t_hijo; static char r_act[700];
+static pid_t hijo; static int cambio_pend; static int pfd = -1; static time_t t_hijo; static char r_act[700];
 static uint8_t *rb; static size_t rn, rtot;
 
 /* Niega red, ptrace y exec (EPERM). Solo en x86_64 y ARM; en otra arquitectura queda sin filtro. */
@@ -140,7 +140,7 @@ static void terminar_actual(int ok) {
         Cab c; memcpy(&c, rb, sizeof c);
         size_t n = c.h > 0 && c.h <= TH && c.w == TW ? (size_t)c.w * c.h : 0;
         c.titulo[sizeof c.titulo - 1] = 0; c.autor[sizeof c.autor - 1] = 0;
-        if (rn >= sizeof c + n) guardar_tapa(r_act, c.titulo, c.autor, rb + sizeof c, c.w, n ? c.h : 0);
+        if (rn >= sizeof c + n) cambio_pend = 1, guardar_tapa(r_act, c.titulo, c.autor, rb + sizeof c, c.w, n ? c.h : 0);
     }
     if (pfd >= 0) close(pfd);
     pfd = -1; hijo = 0; rn = 0;
@@ -201,7 +201,8 @@ int tapas_trabajando(void) {
     }
     if (hijo <= 0) {
         siguiente();
-        if (hijo <= 0) { for (int i = 0; i < NT; i++) { free(cache[i].d); cache[i].d = NULL; } return 0; } /* cola terminada: refrescar */
+        if (hijo <= 0) { for (int i = 0; i < NT; i++) { free(cache[i].d); cache[i].d = NULL; } cambio_pend = 1; return 0; } /* cola terminada: refrescar */
     }
     (void)cambio; return 1;
 }
+int tapas_hubo_cambio(void) { int c = cambio_pend; cambio_pend = 0; return c; }

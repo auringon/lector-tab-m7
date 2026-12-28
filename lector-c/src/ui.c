@@ -324,7 +324,13 @@ void abrir_ruta_externa(const char *que) {
     mc_ico = !strcmp(que, "navegador") ? 0xF0AC : !strcmp(que, "archivos") ? 0xF07B : 0xF120;
     actual = &P_marco; pendiente = 1; repintar_ahora();
     char c[100]; snprintf(c, sizeof c, "sh /root/ventana.sh %s > /root/ventana.txt 2>&1", que);
+#ifndef SIN_X
+    XUnmapWindow(dpy, win); XFlush(dpy); /* el lector es override-redirect y tapaba la ventana externa */
+#endif
     ui_correr(c);
+#ifndef SIN_X
+    XMapRaised(dpy, win); XFlush(dpy);
+#endif
     actual = antes; pendiente = 1;
     char r[700];
     if (ctl_leer(RUTA_CONTROL("abrir"), r, sizeof r) > 0) { abrir_libro(r); return; }

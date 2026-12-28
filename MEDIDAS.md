@@ -36,3 +36,17 @@ Arreglo (dos capas):
 
 Verificado: tras el cambio `Mount_END` queda en ~6,1 s con `adb reboot` y con Reiniciar desde la pantalla. Un apagón brusco (batería agotada, corte) sigue dejando el fsck una vez.
 Lo que queda de Android (~10 s antes de que arranque nuestro código) es kernel, primera etapa de init y `post-fs`; tocarlo exige modificar boot.img o la partición system.
+
+## Qué queda de Android y por qué no se "mata" más
+
+El kernel arranca el `init` de Android (PID 1): es quien monta las particiones, carga SELinux, crea los dispositivos y recién entonces lanza nuestro servicio. No se puede arrancar Linux antes sin reemplazar ese init. Ya se detienen zygote, SurfaceFlinger, netd y demás apenas arranca nuestro código (`servicios-parados` a ~0,2 s). Lo que queda antes (≈10 s):
+
+| Etapa | s | Se puede quitar |
+|---|---|---|
+| Kernel y drivers (MediaTek) | 1,0 | no |
+| Primera etapa de init: compila la política SELinux (`secilc`) esperando entropía | 3,9 | ≈1,9 s con una `precompiled_sepolicy` válida en `/vendor` (hoy el hash no coincide con el sistema Phh y se recompila en cada arranque). Requiere escribir en la partición vendor: copia hecha en `particiones-20261227/vendor.img` |
+| early-init, mounts | 1,1 | no |
+| `post-fs` (zram, ext4 cache/protect, USB gadget, vold) | 3,3 | parcial, sin identificar el causante exacto |
+| Hasta nuestro servicio | 0,4 | no |
+
+Reemplazar el init de Android por uno propio en C (en boot.img) bajaría el arranque a ~5 s, pero hay que arrancar a mano los daemons MediaTek (WiFi, batería, térmico, USB) y es fácil dejar la tableta sin arrancar; no se hizo.

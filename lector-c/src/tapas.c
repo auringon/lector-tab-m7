@@ -5,6 +5,10 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <linux/seccomp.h>
+#include <linux/filter.h>
+#include <linux/audit.h>
 #include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +19,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include "estado.h"
+#include "ui.h"
 
 #define NT 24
 #define TW 168
@@ -73,6 +78,38 @@ static char **cola; static int ncola, icola;
 static pid_t hijo; static int pfd = -1; static time_t t_hijo; static char r_act[700];
 static uint8_t *rb; static size_t rn, rtot;
 
+/* Niega red, ptrace y exec (EPERM). Solo en x86_64 y ARM; en otra arquitectura queda sin filtro. */
+static void filtro_seccomp(void) {
+#if defined(__x86_64__) || defined(__arm__)
+#if defined(__x86_64__)
+#define ARQ_AUD AUDIT_ARCH_X86_64
+#else
+#define ARQ_AUD AUDIT_ARCH_ARM
+#endif
+    static const int negar[] = { SYS_socket, SYS_connect, SYS_bind, SYS_ptrace, SYS_execve,
+#ifdef SYS_execveat
+        SYS_execveat,
+#endif
+#ifdef SYS_socketpair
+        SYS_socketpair,
+#endif
+#ifdef SYS_sendto
+        SYS_sendto,
+#endif
+        SYS_kill };
+    enum { N = sizeof negar / sizeof negar[0] };
+    struct sock_filter f[4 + N + 2]; int n = 0;
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, arch));
+    f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, ARQ_AUD, 1, 0);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr));
+    for (int i = 0; i < N; i++) f[n++] = (struct sock_filter)BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, (unsigned)negar[i], (unsigned char)(N - i), 0);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
+    f[n++] = (struct sock_filter)BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EPERM);
+    struct sock_fprog p = { (unsigned short)n, f };
+    if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p, 0, 0)) _exit(8);
+#endif
+}
 static void hijo_correr(int fd, const char *nombre, int salida) {
     struct rlimit l;
     l.rlim_cur = l.rlim_max = 320u << 20; setrlimit(RLIMIT_AS, &l);
@@ -82,6 +119,7 @@ static void hijo_correr(int fd, const char *nombre, int salida) {
     l.rlim_cur = l.rlim_max = 0; setrlimit(RLIMIT_CORE, &l);
     setpriority(PRIO_PROCESS, 0, 19);
     prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+    filtro_seccomp();
     if (geteuid() == 0) { /* soltar privilegios antes de tocar el libro; si no se puede, no se sigue */
         if (setgroups(0, NULL) || setgid(NOBODY) || setuid(NOBODY) || geteuid() == 0 || getuid() == 0 || setuid(0) == 0) _exit(3);
     }
@@ -119,9 +157,14 @@ static void siguiente(void) {
         int p[2]; if (pipe2(p, O_CLOEXEC)) { close(fd); continue; }
         pid_t h = fork();
         if (h == 0) {
-            int fd2 = dup(fd); close(fd);   /* sin CLOEXEC no hace falta: no hay exec; solo se evita el cierre */
-            close(p[0]);
-            const char *b = strrchr(ruta, '/'); hijo_correr(fd2, b ? b + 1 : ruta, p[1]);
+            /* heredamos todo del padre (X, mpv, wpa, SHM): dejar solo el libro (fd 3) y el pipe (fd 4) */
+            int a = fcntl(fd, F_DUPFD, 10), b2 = fcntl(p[1], F_DUPFD, 11);
+            if (a < 0 || b2 < 0 || dup2(a, 3) != 3 || dup2(b2, 4) != 4) _exit(10);
+            int nul = open("/dev/null", O_RDWR); if (nul < 0) _exit(10);
+            dup2(nul, 0); dup2(nul, 1); dup2(nul, 2);
+            for (int i = 5; i < 1024; i++) close(i);   /* (close_range no existe en todos los kernels/musl) */
+            ui_soltar_shm();
+            const char *b = strrchr(ruta, '/'); hijo_correr(3, b ? b + 1 : ruta, 4);
             _exit(9);
         }
         close(fd); close(p[1]);

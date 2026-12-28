@@ -48,3 +48,5 @@ Los libros son datos no confiables y el lector corre como root, así que las por
 - devuelve título, autor y miniatura por un pipe; el padre (root) valida tamaños y escribe la caché;
 - el padre mata al hijo a los 20 s. Un libro a la vez.
 Verificado en la PC (usuario normal: límites y pipe); el cambio de uid solo se puede probar en la tableta (el hijo requiere poder leer `/usr/share/fonts/dejavu` y libmupdf, que son de lectura pública).
+- Descriptores y memoria: el hijo reubica el libro en el fd 3 y el pipe en el 4, cierra todo lo demás (bucle hasta 1024; `close_range` no está en todos los kernels/musl), apunta 0/1/2 a /dev/null y hace `shmdt` del SHM de X antes de tocar el libro.
+- seccomp (x86_64 y ARM, BPF a mano, sin dependencias): niega con EPERM `socket, connect, bind, socketpair, sendto, ptrace, execve, execveat, kill`; arquitectura distinta = KILL. En otras arquitecturas no hay filtro (limitación). Solo se probó en la PC (x86_64); en ARM compila pero no se ha ejecutado.

@@ -61,6 +61,7 @@ static void ventana_iniciar(void) {
     XFlush(dpy);
 }
 
+void ui_soltar_shm(void) { if (usa_shm && shm.shmaddr) shmdt(shm.shmaddr); }
 void presentar(void) {
     if (sucio0 >= sucio1) return;
     int y0 = sucio0, y1 = sucio1; sucio0 = AL; sucio1 = 0;
@@ -71,6 +72,7 @@ void presentar(void) {
 }
 #else
 static void ventana_iniciar(void) {}
+void ui_soltar_shm(void) {}
 void presentar(void) { sucio0 = AL; sucio1 = 0; }
 #endif
 

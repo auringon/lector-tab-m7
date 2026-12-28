@@ -102,7 +102,7 @@ instalados() {
 
 protegido() {
     case "$1" in
-        alpine-base|busybox|musl|apk-tools|wpa_supplicant|dropbear|libvterm|w3m|less|mupdf-libs|freetype|font*|mpv|alsa*|earlyoom|ncurses-terminfo-base) return 0;;
+        alpine-base|busybox|musl|apk-tools|wpa_supplicant|dropbear|libvterm|w3m|less|mupdf-libs|freetype|font*|mpv|alsa*|ncurses-terminfo-base) return 0;;
         *) return 1;;
     esac
 }

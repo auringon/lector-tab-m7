@@ -46,12 +46,18 @@ static pid_t abrir_lector(void) {
   _exit(127);
 }
 
-/* con 1 GB, matar el programa pesado a tiempo antes de que el sistema se congele. Avisa a 8 % de RAM libre y mata a 4 %; el swap
- * (zram) no cuenta (-s 100). Solo se prefiere al navegador de texto: el lector, mpv y los servicios no se sacrifican antes */
-static void lanzar_earlyoom(void) {
-  char *a[] = { "earlyoom", "-m", "8,4", "-s", "100,100", "-r", "0", "--prefer", "^(w3m|less)$",
-                "--avoid", "^(lector-c|botones|tableta|mpv|wpa_supplicant|udhcpc|dropbear|adbd|healthd)$", NULL };
-  lanzar_en(a, "/root/earlyoom.txt");
+/* con 1 GB, sacrificar el programa pesado a tiempo antes de que el sistema se congele (reemplaza a earlyoom: 8 despertares por
+ * segundo contra 0,3 de esto). Con menos de 8 % de RAM disponible pide cerrar w3m/less (SIGTERM); con menos de 4 %, SIGKILL.
+ * El swap (zram) no cuenta. El lector, mpv y los servicios no se tocan. */
+static void guardia_memoria(void) {
+  long total = 0, disp = -1; char l[128];
+  FILE *f = fopen("/proc/meminfo", "r"); if (!f) return;
+  while (fgets(l, sizeof l, f)) { sscanf(l, "MemTotal: %ld", &total); sscanf(l, "MemAvailable: %ld", &disp); }
+  fclose(f);
+  if (total <= 0 || disp < 0 || disp * 100 / total >= 8) return;
+  int sig = disp * 100 / total < 4 ? SIGKILL : SIGTERM;
+  const char *n[] = { "w3m", "less", NULL };
+  for (int i = 0; n[i]; i++) { int p = pid_de(n[i]); if (p > 0) kill(p, sig); }
 }
 
 /* SSH por WiFi, solo con clave (/root/.ssh/authorized_keys): dropbear en primer plano para vigilarlo */
@@ -67,7 +73,7 @@ static void lanzar_ssh(void) {
 #define LOG_MAX (256 * 1024)
 static void rotar_logs(void) {
   static const char *logs[] = { "/root/botones.txt", "/root/lector-c.txt", "/root/dropbear.txt",
-    "/root/red.txt", "/root/earlyoom.txt", "/root/papel.txt", "/run/tableta/musica.err", "/run/tableta/musica-demonio.err", NULL };
+    "/root/red.txt", "/root/papel.txt", "/run/tableta/musica.err", "/run/tableta/musica-demonio.err", NULL };
   static char b[65536];
   for (int i = 0; logs[i]; i++) {
     struct stat st;
@@ -103,8 +109,6 @@ int cmd_sesion(int argc, char **argv) {
   unlink("/run/tableta/pedido"); unlink("/run/tableta/listo"); unlink("/run/tableta/vivo");
   unlink("/dev/input/tactil");
   { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
-  { int viejo = pid_de("earlyoom"); if (viejo > 0) { kill(viejo, SIGTERM); dormir_ms(100); } } /* relanzar con los umbrales actuales */
-  lanzar_earlyoom();
   { char *a[] = { "/root/papel", NULL }; lanzar_en(a, "/root/papel.txt"); } /* tono papel en paralelo */
   { FILE *f = fopen("/root/.brillo", "r"); char b[32];
     if (f) { if (fgets(b, sizeof b, f) && b[0] > ' ') escribir("/sys/class/leds/lcd-backlight/brightness", b); fclose(f); } }
@@ -142,10 +146,12 @@ int cmd_sesion(int argc, char **argv) {
         if (fgets(b, sizeof b, f) && b[0] > ' ') { b[strcspn(b, "\r\n")] = 0; strcpy(res, b); pedido = 1; }
         fclose(f);
       }
-      /* vigilancia cada 30 s: rota logs, relanza earlyoom y dropbear si murieron */
-      if (uptime_ms() >= tic) { tic = uptime_ms() + 30000; rotar_logs(); if (!pid_de("earlyoom")) lanzar_earlyoom(); if (kd <= 0) lanzar_ssh(); }
+      /* memoria cada 3 s; cada 30 s: rota logs y relanza dropbear si murio */
+      guardia_memoria();
+      if (uptime_ms() >= tic) { tic = uptime_ms() + 30000; rotar_logs(); if (kd <= 0) lanzar_ssh(); }
       if (pedido || kk <= 0 || kb <= 0) break;
       long espera = tic - uptime_ms();
+      if (espera > 3000) espera = 3000;
       if (espera < 0) espera = 0;
       struct pollfd pf[2] = { { sf, POLLIN, 0 }, { in, POLLIN, 0 } };
       if (poll(pf, 2, espera) > 0) {

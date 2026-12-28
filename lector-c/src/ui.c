@@ -92,6 +92,7 @@ void presentar(void) {
 #elif defined(SOLO_FB)
 /* Sin servidor X: se dibuja directo en el framebuffer y el tactil se lee del evdev que arma "botones" (/dev/input/tactil). */
 #include <sys/mman.h>
+#include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <linux/fb.h>
 static int fbf = -1, tf = -1, fbstride; static unsigned char *fbmem; static size_t fblen;
@@ -503,6 +504,7 @@ static void teclas_fisicas(void) {
 #endif
 }
 /* latido para el vigilante de tinit: si el bucle se cuelga, el archivo deja de actualizarse y la tableta se reinicia */
+static int ctl_fd = -1;
 static void latido(void) {
     static int creado;
     if (!creado) { int f = open(RUTA_CONTROL("vivo"), O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600); if (f >= 0) close(f); creado = 1; }
@@ -518,6 +520,10 @@ int main(int argc, char **argv) {
     if (!g_inter(18, 0) || !g_inter(18, 1) || !g_serif(23, 0) || !g_iconos(22)) return 1;
 #ifndef SIN_X
     kb_fd = open("/dev/input/event1", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+#endif
+#ifndef USA_X
+    ctl_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (ctl_fd >= 0) inotify_add_watch(ctl_fd, "/run/tableta", IN_DELETE | IN_CREATE | IN_MOVED_TO);
 #endif
     ir(&P_inicio);
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--libro") && i + 1 < argc) abrir_libro(argv[++i]); }
@@ -539,9 +545,15 @@ int main(int argc, char **argv) {
 #ifdef USA_X
         struct pollfd p[3] = { { ConnectionNumber(dpy), POLLIN, 0 }, { kb_fd, POLLIN, 0 }, { ui_fd_extra, POLLIN, 0 } };
 #else
-        struct pollfd p[3] = { { tf, POLLIN, 0 }, { kb_fd, POLLIN, 0 }, { ui_fd_extra, POLLIN, 0 } };
+        struct pollfd p[4] = { { tf, POLLIN, 0 }, { kb_fd, POLLIN, 0 }, { ui_fd_extra, POLLIN, 0 }, { ctl_fd, POLLIN, 0 } };
 #endif
-        poll(p, 3, 1000); /* los fd negativos se ignoran */
+#ifdef USA_X
+        poll(p, 3, 1000);
+#else
+        /* con la pantalla apagada basta un despertar cada 5 s (latido); el inotify de /run/tableta avisa al instante cuando se prende */
+        poll(p, 4, ctl_fd >= 0 && access("/run/tableta/dormido", F_OK) == 0 ? 5000 : 1000); /* los fd negativos se ignoran */
+        if (ctl_fd >= 0 && (p[3].revents & POLLIN)) { char d[512]; while (read(ctl_fd, d, sizeof d) > 0) ; pendiente = 1; ult = 0; }
+#endif
         if (ui_fd_extra >= 0 && ui_extra_leer) ui_extra_leer();
         teclas_fisicas();
     }

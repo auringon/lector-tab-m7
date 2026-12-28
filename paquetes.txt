@@ -4,7 +4,6 @@ alsa-utils
 bash
 curl
 dropbear
-earlyoom
 font-dejavu
 freetype
 htop

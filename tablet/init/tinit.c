@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 /* tinit: init propio (PID 1) de la Lenovo Tab M7 (boot.img con init=/system/bin/tinit).
    Etapa 0: seguridad + marca en el log, y entrega el control al init de Android (/init).
    Reglas de seguridad (nunca debe dejar la tableta sin arrancar):
@@ -178,8 +179,9 @@ static int propset(const char *nombre, const char *valor) {
     int f = open(t, O_RDWR);
     if (f < 0) continue;
     ssize_t k = pread(f, buf, sizeof buf, 0);
-    for (ssize_t i = 96; i > 0 && i + (ssize_t)nl < k; i++) {
-      if (memcmp(buf + i, nombre, nl + 1)) continue;
+    if (k < 100) { close(f); continue; }
+    for (char *q = buf + 96; (q = memmem(q, (size_t)(buf + k - q), nombre, nl + 1)); q++) {  /* memmem: 250 areas de 140 KB */
+      ssize_t i = q - buf;
       uint32_t ser; memcpy(&ser, buf + i - 96, 4);
       char nuevo[96]; memset(nuevo, 0, sizeof nuevo);
       ser = ((uint32_t)vl << 24) | (((ser & 0xffffff) + 2) & 0xfffffe);
@@ -210,7 +212,8 @@ static void restaurar_props(void) {
       while ((k = read(a, buf, sizeof buf)) > 0) {
         for (ssize_t i = 0; i < k; i += 4096) {
           ssize_t m = k - i < 4096 ? k - i : 4096; int cero = 1;
-          for (ssize_t j = 0; j < m; j++) if (buf[i + j]) { cero = 0; break; }
+          static const char Z[4096];
+          if (memcmp(buf + i, Z, (size_t)m)) cero = 0;
           if (!cero && pwrite(b, buf + i, m, fin + i) != m) break;
         }
         fin += k;
@@ -302,9 +305,8 @@ static int etapa1(void) {
   insmod("/vendor/lib/modules/wmt_chrdev_wifi.ko");
   insmod("/vendor/lib/modules/wlan_drv_gen2.ko");
   coldboot();
-  { char *a[] = { "/vendor/bin/wlan_assistant", NULL }; correr(a, 0); }
+  /* wlan_assistant y thermal no se lanzan: probado que el WiFi (arranque, apagar/encender, reconexion) y la temperatura no los necesitan */
   { char *a[] = { "/vendor/bin/fuelgauged", NULL }; correr(a, 0); }
-  { char *a[] = { "/vendor/bin/thermal", NULL }; correr(a, 0); }
   LOG("conectividad: lanzada\n");
   close(open("/dev/tinit-wmt-listo", O_WRONLY | O_CREAT, 0600));
   usb_adb(); /* al final: el WiFi (lo que mas tarda) no espera por el USB */

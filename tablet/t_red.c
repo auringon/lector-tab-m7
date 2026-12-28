@@ -71,7 +71,7 @@ int cmd_red_evento(int argc, char **argv) {
     if (p == 0) {
       int fd = open("/root/dhcp.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
       if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
-      execlp("udhcpc", "udhcpc", "-b", "-i", "wlan0", "-t", "5", "-T", "2", "-p", "/run/udhcpc.pid", (char *)NULL);
+      execlp("udhcpc", "udhcpc", "-b", "-i", "wlan0", "-t", "10", "-T", "1", "-p", "/run/udhcpc.pid", (char *)NULL);
       _exit(127);
     }
     waitpid(p, NULL, 0);

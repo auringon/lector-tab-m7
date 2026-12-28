@@ -11,7 +11,7 @@ double pct_de(const Reg *r) { return r->pct < 0 ? 0 : r->pct > 1 ? 1 : r->pct; }
 typedef struct { const char *txt; unsigned ico; int id; } Acceso;
 static const Acceso ACC[9] = {
     { "Biblioteca", 0xF02D, 0 }, { "Audiolibros", 0xF025, 1 }, { "Música", 0xF001, 2 },
-    { "WiFi", 0xF1EB, 3 }, { "Brillo", 0xF185, 4 }, { "Navegador", 0xF0AC, 5 },
+    { "WiFi", 0xF1EB, 3 }, { "Brillo", 0xF185, 4 }, { "Web", 0xF0AC, 5 },
     { "Archivos", 0xF07B, 6 }, { "Terminal", 0xF120, 7 }, { "Apagar", 0xF011, 8 } };
 #define AX(i) (24 + ((i) % 3) * 188)
 #define AY(i) (548 + ((i) / 3) * 124)
@@ -88,9 +88,9 @@ static void inicio_tocar(int x, int y) {
             case 2: musica_abrir(0); break;
             case 3: ir(&P_wifi); break;
             case 4: ir(&P_ajustes); break;
-            case 5: abrir_ruta_externa("navegador"); break;
-            case 6: abrir_ruta_externa("archivos"); break;
-            case 7: abrir_ruta_externa("terminal"); break;
+            case 5: term_abrir("w3m -o confirm_qq=0 https://html.duckduckgo.com/html/", NULL); break;
+            case 6: ir(&P_arch); break;
+            case 7: term_abrir(NULL, NULL); break;
             case 8: menu_energia(); break;
             }
             return;

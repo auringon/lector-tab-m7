@@ -22,7 +22,7 @@ typedef struct Pantalla {
     void (*tecla)(unsigned long keysym); /* teclado fisico (opcional) */
 } Pantalla;
 
-extern Pantalla P_inicio, P_bib, P_hist, P_leer, P_ajustes, P_musica, P_reprod, P_wifi, P_marco;
+extern Pantalla P_inicio, P_bib, P_hist, P_leer, P_ajustes, P_musica, P_reprod, P_wifi, P_arch, P_term;
 extern const Pantalla *actual;
 
 void ir(const Pantalla *p);
@@ -70,7 +70,7 @@ int ctl_leer(const char *ruta, char *buf, int n);            /* O_NOFOLLOW, arch
 
 /* acciones */
 void abrir_libro(const char *ruta);
-void ui_soltar_shm(void);                /* en procesos hijos: desmapea la memoria compartida con X */
+void ui_soltar_shm(void);                /* en procesos hijos: suelta la pantalla/tactil (y la memoria compartida con X) */
 void leer_guardar_todo(void);
 void leer_ir_pagina(int n);              /* pruebas: salta a la pagina n (1..) */
 void wifi_vigilar(void);                 /* limpia perfiles WiFi abiertos que ya no se usan (cada pocos segundos) */
@@ -79,7 +79,8 @@ void musica_abrir(int audiolibros);
 void musica_tick(void);                  /* cada segundo desde el bucle principal (temporizador de sueno) */
 int musica_volumen(int d);              /* cambia el volumen de la musica (+-) y devuelve el nuevo */
 void teclado_abrir(const char *titulo, const char *inicial, int clave, void (*ok)(const char *), void (*cancelar)(void));
-void abrir_ruta_externa(const char *que);   /* navegador | archivos | terminal */
+void term_abrir(const char *cmd, const char *dir);  /* terminal propia (cmd NULL = shell) */
+extern int ui_fd_extra; extern void (*ui_extra_leer)(void); /* un fd mas que vigila el bucle principal */
 void apagar(const char *orden);             /* apagar | reiniciar */
 void menu_energia(void);                    /* dialogo de apagar/reiniciar */
 double pct_de(const Reg *r);

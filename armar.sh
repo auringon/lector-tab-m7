@@ -10,8 +10,6 @@ mkdir -p "$CACHE"
 
 ALPINE_URL=https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/armv7/alpine-minirootfs-3.25.1-armv7.tar.gz
 ALPINE_SHA=8613f913a130001b88e2477f6c032da5c170eb7854aff9a5f3e25c6225235469
-KOREADER_URL=https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-linux-armhf-v2026.07.1.tar.xz
-KOREADER_SHA=4a5f010dc2f6c70c3fa46acd23a1f665720d3a4f3692882f4995c2029a56fa73
 
 sha256_de() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
@@ -24,19 +22,17 @@ descargar() {
 }
 
 descargar "$ALPINE_URL" "$ALPINE_SHA" "$CACHE/alpine-minirootfs-3.25.1-armv7.tar.gz"
-descargar "$KOREADER_URL" "$KOREADER_SHA" "$CACHE/koreader-linux-armhf-v2026.07.1.tar.xz"
 
-# Sistema base y KOReader (extraidos en su propia carpeta)
-rm -rf "$ARMADO" && mkdir -p "$ARMADO/alpine/opt/koreader" "$ARMADO/n"
+# Sistema base (extraido en su propia carpeta)
+rm -rf "$ARMADO" && mkdir -p "$ARMADO/alpine" "$ARMADO/n"
 tar -xzf "$CACHE/alpine-minirootfs-3.25.1-armv7.tar.gz" -C "$ARMADO/alpine" --no-same-owner
-tar -xJf "$CACHE/koreader-linux-armhf-v2026.07.1.tar.xz" -C "$ARMADO/alpine/opt/koreader" --no-same-owner
 
 # Archivos propios (mismo diseno que reinicia.sh)
 T="$RAIZ/tablet"
 cp -r "$T/." "$ARMADO/n/"
-for f in preajustes.lua xorg.conf \
-         parche.lua red.sh musica.sh paquetes.sh \
-         escritorio/abriendo.raw; do
+cp -r "$RAIZ/lector-c/fuentes" "$ARMADO/n/fuentes"
+mkdir -p "$ARMADO/alpine/usr/share/fonts/inter"; cp "$RAIZ"/lector-c/fuentes/*.ttf "$ARMADO/alpine/usr/share/fonts/inter/"
+for f in red.sh musica.sh paquetes.sh; do
     cp "$T/$f" "$ARMADO/alpine/root/"
 done
 
@@ -44,12 +40,10 @@ done
 sh "$RAIZ/pc/compilar-arm.sh"
 BA="${BUILD_ARM:-$HOME/respaldos-tablet/build-arm}"
 mkdir -p "$ARMADO/n/bin"; cp "$BA"/* "$ARMADO/n/bin/"
-for f in tableta botones barra papel lector-arranque dependencias; do cp "$BA/$f" "$ARMADO/alpine/root/$f"; done
-cp "$BA/novt.so" "$ARMADO/alpine/root/novt.so"
+for f in tableta botones papel lector-arranque dependencias; do cp "$BA/$f" "$ARMADO/alpine/root/$f"; done
+mkdir -p "$ARMADO/alpine/root/lector-c"; cp "$BA/lector-c" "$ARMADO/alpine/root/lector-c/lector-c"
 cp "$T/entrar.sh" "$T/lector.sh" "$ARMADO/"
 chmod 755 "$ARMADO"/*.sh "$ARMADO"/alpine/root/*.sh
-cp "$T/escritorio/Xresources" "$ARMADO/alpine/root/.Xresources"
-cp -r "$T/tableta.koplugin" "$T/../simpleui.koplugin" "$ARMADO/alpine/opt/koreader/lib/koreader/plugins/"
 
 # Paquetes Alpine: requiere qemu-arm-static para ejecutar apk dentro del chroot armv7.
 if command -v qemu-arm-static >/dev/null 2>&1; then

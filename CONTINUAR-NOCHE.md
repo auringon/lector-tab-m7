@@ -34,8 +34,10 @@ Si la tablet queda colgada: boton de encendido 10-15 s (vuelve a Android sola). 
 Probado: Reiniciar desde el lector (reboot(2), cierre limpio, sin fsck). Sin probar: Apagar (RB_POWER_OFF; no se puede volver a encender a distancia).
 Cosas que NO hay en este modo: bateria en Android UI, MTP, servicios de Android (no hacen falta), cargador apagado (el cargado lo hace el kernel; fuelgauged corre).
 
-## Sin servidor X (activo: `/root/.sin-x` en el chroot)
-`lector-c` se compila con `-DSOLO_FB`: framebuffer (/dev/graphics/fb0, formato 0xAABBGGRR, PAN_DISPLAY) y tactil de /dev/input/tactil (evdev virtual de `botones`). SIGUSR1 guarda /run/tableta/captura.png (o `pc/cap.sh` lee el fb).
-`tableta ventana navegador|archivos|terminal` arranca Xorg+IceWM (x_iniciar) solo mientras dura la ventana y los para (x_parar). Pruebas desde la PC: `pc/toque.sh X Y` / `X0 Y0 X1 Y1` (botones lee /run/tableta/toque).
-Volver al modo con X: `rm /root/.sin-x` en el chroot y recompilar lector-c sin `-DSOLO_FB` (pc/compilar-arm.sh) -> el lector abre su ventana en Xorg y KOReader vuelve a ser respaldo.
-Probado en la tablet (toque sintetico): navegador, archivos (pcmanfm), terminal con teclado en pantalla; al cerrar no queda Xorg/IceWM y el lector vuelve. Sin probar: Apagar.
+## Sin X ni Android (produccion desde el 28-12-2026)
+`lector-c` (`-DSOLO_FB`) dibuja en /dev/graphics/fb0 (0xAABBGGRR, PAN_DISPLAY) y lee /dev/input/tactil (evdev virtual de `botones`). Terminal (`term.c`, libvterm+pty), archivos (`archivos.c`) y web (w3m en la terminal) estan dentro del lector; no existen Xorg, IceWM, GTK, pcmanfm, badwolf ni KOReader.
+Pruebas desde la PC: `pc/toque.sh X Y` / `X0 Y0 X1 Y1` (botones lee /run/tableta/toque), `pc/cap.sh nombre` (lee el fb por adb), SIGUSR1 -> /run/tableta/captura.png.
+`tinit` arranca la sesion apenas monta /data (lector a ~1,65 s); props, USB y WiFi van en un hijo en paralelo. Perro guardian: `/run/tableta/vivo` (lo toca el lector cada segundo); 5 muestras de 15 s iguales = reinicio.
+SSH: dropbear (puerto 22, solo clave `~/respaldos-tablet/ssh/tableta`, authorized_keys la sube desplegar.sh). `pc/tab.sh 'orden'`, `pc/desplegar-ssh.sh` (copia a Alpine y reinicio limpio; no toca entrar.sh/lector.sh/tinit/system: eso requiere adb).
+Cerrar adb del todo: `sh tablet/init/instala-tinit.sh activar` SIN `--adb-root` (usa adb una ultima vez) -> luego solo SSH; para reabrir adb: `pc/tab.sh 'touch /cache/tinit.adb'` no llega (/cache no esta en Alpine): reinstalar tinit con adb o desde Android.
+Sin probar: dedo real, Apagar, teclas fisicas de volumen en el lector.

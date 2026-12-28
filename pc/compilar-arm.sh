@@ -18,7 +18,7 @@ CACHE="${CACHE:-$RAIZ/cache}"
 ALPINE_TGZ=alpine-minirootfs-3.25.1-armv7.tar.gz
 ALPINE_URL=https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/armv7/$ALPINE_TGZ
 ALPINE_SHA=8613f913a130001b88e2477f6c032da5c170eb7854aff9a5f3e25c6225235469
-PAQ="build-base musl-dev linux-headers libx11-dev libxft-dev libxext-dev freetype-dev fontconfig-dev libxrender-dev xorgproto mupdf-dev"
+PAQ="build-base musl-dev linux-headers freetype-dev mupdf-dev libvterm-dev"
 
 for c in bwrap curl sha256sum readelf; do command -v $c >/dev/null 2>&1 || { echo "falta $c" >&2; exit 1; }; done
 [ -e /proc/sys/fs/binfmt_misc/qemu-arm ] || { echo "falta qemu-arm en binfmt_misc (apt: qemu-user-static binfmt-support)" >&2; exit 1; }
@@ -51,7 +51,7 @@ fi
 
 # ---- 2) fuentes: hash para saber si hay algo que compilar ----
 cd "$RAIZ"
-FUENTES="tablet/botones.c tablet/papel.c tablet/novt.c tablet/barra.c tablet/tableta.c tablet/tableta.h $(ls tablet/t_*.c) tablet/arranque/dependencias.c tablet/arranque/lector-arranque.c pc/compilar-arm.sh"
+FUENTES="tablet/botones.c tablet/papel.c tablet/tableta.c tablet/tableta.h $(ls tablet/t_*.c) tablet/arranque/dependencias.c tablet/arranque/lector-arranque.c pc/compilar-arm.sh"
 LECTOR=""; [ -d lector-c/src ] && LECTOR=$(ls lector-c/src/*.c lector-c/src/*.h 2>/dev/null | grep -v prueba || true)
 HASH=$(cat $FUENTES $LECTOR | sha256sum | cut -d' ' -f1)
 if [ "${FORZAR:-0}" != 1 ] && [ -f "$OUT/MANIFIESTO" ] && grep -q "^fuentes-sha256: $HASH\$" "$OUT/MANIFIESTO" && [ -f "$OUT/SHA256SUMS" ] && (cd "$OUT" && sha256sum -c SHA256SUMS >/dev/null 2>&1); then
@@ -61,7 +61,7 @@ fi
 # ---- 3) compilar dentro del rootfs ----
 T=$(mktemp -d "$B/trabajo.XXXXXX"); trap 'rm -rf "$T"' EXIT
 mkdir -p "$T/out" "$T/lc"
-cp tablet/botones.c tablet/papel.c tablet/novt.c tablet/barra.c tablet/tableta.c tablet/tableta.h tablet/t_*.c \
+cp tablet/botones.c tablet/papel.c tablet/tableta.c tablet/tableta.h tablet/t_*.c \
    tablet/arranque/dependencias.c tablet/arranque/lector-arranque.c "$T/"
 [ -n "$LECTOR" ] && cp lector-c/src/*.c lector-c/src/*.h "$T/lc/"
 cat > "$T/compilar.sh" <<'EOS'
@@ -75,27 +75,25 @@ job tableta gcc $W -static -o out/tableta tableta.c t_*.c &
 job lector-arranque gcc $W -static -o out/lector-arranque lector-arranque.c &
 job botones gcc $W -o out/botones botones.c &
 job papel gcc $W -o out/papel papel.c &
-job barra gcc $W -o out/barra barra.c -I/usr/include/freetype2 /usr/lib/libX11.so.6 /usr/lib/libXft.so.2 &
-job novt.so gcc $W -shared -fPIC -o out/novt.so novt.c -ldl -lpthread &
 job dependencias gcc $W -o out/dependencias dependencias.c &
 if ls lc/*.c >/dev/null 2>&1; then
   # lector-c (flags de lector-c/compilar.sh); un fallo aqui no tumba lo demas
   ( cd lc && job lector-c gcc -O2 -Wall -s -DSOLO_FB -Wno-unused-result -Wno-format-truncation -Wno-misleading-indentation -I/usr/include/freetype2 \
-      -o ../out/lector-c $(ls *.c | grep -v prueba) /usr/lib/libmupdf.so.28 /usr/lib/libfreetype.so.6 -lm ) &
+      -o ../out/lector-c $(ls *.c | grep -v prueba) /usr/lib/libmupdf.so.28 /usr/lib/libfreetype.so.6 /usr/lib/libvterm.so.0 -lm ) &
 fi
 wait
-for n in tableta lector-arranque botones papel barra novt.so dependencias lector-c; do
+for n in tableta lector-arranque botones papel dependencias lector-c; do
   [ -e "st/$n.ok" ] && echo "OK $n" || { [ "$n" = lector-c ] && ! ls lc/*.c >/dev/null 2>&1 && continue; echo "FALLA $n"; cat "st/$n.log"; }
 done
 echo "TIEMPO-TOTAL $(( $(date +%s)-t0 ))"
-apk info -v 2>/dev/null | grep -E '^(musl|gcc|binutils|libx11|libxft|libxext|freetype|mupdf-libs|linux-headers|libxrender|fontconfig)-[0-9]' | sort > out/.versiones
+apk info -v 2>/dev/null | grep -E '^(musl|gcc|binutils|freetype|mupdf-libs|linux-headers|libvterm)-[0-9]' | sort > out/.versiones
 EOS
 echo "== compilando (gcc armv7 de Alpine bajo qemu-user)"
 S0=$(date +%s)
 PUENTE="$T" en sh /work/compilar.sh > "$T/log" 2>&1 || { cat "$T/log" >&2; echo "fallo la compilacion" >&2; exit 1; }
 cat "$T/log"
 S1=$(date +%s)
-for f in tableta lector-arranque botones papel barra novt.so dependencias; do [ -s "$T/out/$f" ] || { echo "falta $f" >&2; exit 1; }; done
+for f in tableta lector-arranque botones papel dependencias; do [ -s "$T/out/$f" ] || { echo "falta $f" >&2; exit 1; }; done
 
 # ---- 4) verificar ABI ----
 BIN=$(cd "$T/out" && ls)

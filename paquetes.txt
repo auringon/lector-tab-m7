@@ -1,36 +1,20 @@
-# Paquetes de Alpine (armv7, v3.25) instalados en la tableta (minimo). Sin gcc/musl-dev/linux-headers:
-# todo se compila en la PC (pc/compilar-arm.sh). freetype y mupdf-libs los necesita el lector nativo (lector-c).
-adwaita-icon-theme
+# Paquetes de Alpine (armv7, v3.25) instalados en la tableta (minimo). Sin gcc/musl-dev/linux-headers: todo se compila en la PC
+# (pc/compilar-arm.sh). Sin Xorg, IceWM, GTK ni navegador grafico: el lector dibuja directo en el framebuffer; terminal y archivos son propios.
 alsa-utils
-badwolf
 bash
 curl
-dbus
-doas
+dropbear
 earlyoom
-eudev
-eudev-libs
 font-dejavu
 freetype
-gtk+3.0-lang
 htop
-icewm
 iw
 less
-libfm-lang
-librsvg
+libvterm
 mpv
 mupdf-libs
 musl-utils
 nano
-pcmanfm
-pcmanfm-lang
-svkbd
-xhost
+ncurses-terminfo-base
+w3m
 wpa_supplicant
-xdotool
-xf86-input-evdev
-xf86-video-fbdev
-xorg-server
-xrdb
-xterm

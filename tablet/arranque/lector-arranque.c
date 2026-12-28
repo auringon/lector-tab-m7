@@ -66,7 +66,7 @@ int main(void) {
   escribir(L "/intentos", s); sync();
   if (fork() == 0) { /* a los 60 s con la pantalla viva, el arranque cuenta como bueno */
     sleep(60);
-    if (pid_de("Xorg") || pid_de("cage")) escribir(L "/intentos", "0\n");
+    if (pid_de("lector-c")) escribir(L "/intentos", "0\n");
     sync();
     _exit(0);
   }

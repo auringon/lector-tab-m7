@@ -202,7 +202,7 @@ int ui_correr(const char *cmd) {
 #else
     pid_t p = fork(); int st = 0;
     if (p == 0) {
-        unsetenv("LD_LIBRARY_PATH"); unsetenv("LD_PRELOAD"); setenv("DISPLAY", ":0", 1);
+        unsetenv("LD_LIBRARY_PATH"); unsetenv("LD_PRELOAD"); 
         execl("/bin/sh", "sh", "-c", cmd, (char *)NULL); _exit(127);
     }
     if (p < 0) return -1;
@@ -360,43 +360,6 @@ int ctl_leer(const char *ruta, char *buf, int n) {
     unlink(ruta);
     return k;
 }
-/* Marco de las ventanas externas (Navegador, Archivos, Terminal): lo que se ve mientras se abren */
-static const char *mc_nombre = "Navegador"; static unsigned mc_ico = 0xF0AC;
-static void marco_dibujar(void) {
-    char b[80];
-    ui_fondo();
-    g_rr(264, 372, 72, 72, 36, T->accsoft); g_icono(mc_ico, 300, 408, 32, T->acc);
-    snprintf(b, sizeof b, "Abriendo %s", mc_nombre);
-    g_caja(g_inter(24, 1), 48, 464, 504, 40, 1, b, T->tx);
-    g_parrafo(g_inter(17, 0), 72, 512, 456, 26, 1, "Es una ventana aparte. Para volver al lector, cerrala o tocá Inicio en su barra.", T->tx2, 3);
-    ui_barra(200, 616, 200, 6, 0.4);
-    nav_dibujar(-1);
-}
-Pantalla P_marco = { marco_dibujar, NULL, NULL, NULL, NULL, NULL };
-static void repintar_ahora(void);
-void abrir_ruta_externa(const char *que) {
-    const Pantalla *antes = actual;
-    mc_nombre = !strcmp(que, "navegador") ? "Navegador" : !strcmp(que, "archivos") ? "Archivos" : "Terminal";
-    mc_ico = !strcmp(que, "navegador") ? 0xF0AC : !strcmp(que, "archivos") ? 0xF07B : 0xF120;
-    actual = &P_marco; pendiente = 1; repintar_ahora();
-    char c[100]; snprintf(c, sizeof c, "/root/tableta ventana %s > /root/ventana.txt 2>&1", que);
-#ifdef USA_X
-    XUnmapWindow(dpy, win); XFlush(dpy); /* el lector es override-redirect y tapaba la ventana externa */
-#endif
-    ui_correr(c);
-#ifdef USA_X
-    XMapRaised(dpy, win); XFlush(dpy);
-#endif
-    actual = antes; pendiente = 1;
-    char r[700];
-    if (ctl_leer(RUTA_CONTROL("abrir"), r, sizeof r) > 0) { abrir_libro(r); return; }
-    char d[40];
-    if (ctl_leer(RUTA_CONTROL("ir"), d, sizeof d) > 0) { /* la barra de esas ventanas manda a una de las pantallas */
-        if (!strncmp(d, "home", 4) && d[4] != 's') ir(&P_bib);
-        else if (!strncmp(d, "history", 7)) ir(&P_hist);
-        else if (!strncmp(d, "homescreen", 10)) ir(&P_inicio);
-    }
-}
 void apagar(const char *orden) {
     char t[40]; snprintf(t, sizeof t, "%s\n", orden);
     ctl_escribir(RUTA_CONTROL("pedido"), t);
@@ -506,7 +469,7 @@ static void guion_correr(const char *ruta) {
             if (!strcmp(n, "inicio")) ir(&P_inicio); else if (!strcmp(n, "bib")) ir(&P_bib); else if (!strcmp(n, "hist")) ir(&P_hist);
             else if (!strcmp(n, "ajustes")) ir(&P_ajustes); else if (!strcmp(n, "wifi")) ir(&P_wifi); else if (!strcmp(n, "musica")) musica_abrir(0);
             else if (!strcmp(n, "audiolibros")) musica_abrir(1); else if (!strcmp(n, "reproductor")) ir(&P_reprod);
-            else if (!strcmp(n, "marco")) ir(&P_marco); else if (!strcmp(n, "apagar")) menu_energia();
+            else if (!strcmp(n, "archivos")) ir(&P_arch); else if (!strcmp(n, "terminal")) term_abrir(NULL, NULL); else if (!strcmp(n, "apagar")) menu_energia();
             else if (!strcmp(n, "noche")) { aj.oscuro = 1; } else if (!strcmp(n, "papel")) { aj.oscuro = 0; }
             else if (!strcmp(n, "teclado")) teclado_abrir("Clave de prueba", "", 1, NULL, NULL);
         }
@@ -539,6 +502,12 @@ static void teclas_fisicas(void) {
         }
 #endif
 }
+/* latido para el vigilante de tinit: si el bucle se cuelga, el archivo deja de actualizarse y la tableta se reinicia */
+static void latido(void) {
+    static int creado;
+    if (!creado) { int f = open(RUTA_CONTROL("vivo"), O_CREAT | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600); if (f >= 0) close(f); creado = 1; }
+    utimensat(AT_FDCWD, RUTA_CONTROL("vivo"), NULL, AT_SYMLINK_NOFOLLOW);
+}
 int main(int argc, char **argv) {
     signal(SIGUSR1, usr1); signal(SIGTERM, term); signal(SIGINT, term); signal(SIGPIPE, SIG_IGN);
     est_cargar();
@@ -564,15 +533,16 @@ int main(int argc, char **argv) {
         tactil_leer();
 #endif
         if (pide_foto) { pide_foto = 0; foto(RUTA_CONTROL("captura.png")); }
-        if (time(NULL) != ult) { ult = time(NULL); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
+        if (time(NULL) != ult) { ult = time(NULL); latido(); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
         if (!fin) repintar_ahora();
         if (fin) break;
 #ifdef USA_X
-        struct pollfd p[2] = { { ConnectionNumber(dpy), POLLIN, 0 }, { kb_fd, POLLIN, 0 } };
+        struct pollfd p[3] = { { ConnectionNumber(dpy), POLLIN, 0 }, { kb_fd, POLLIN, 0 }, { ui_fd_extra, POLLIN, 0 } };
 #else
-        struct pollfd p[2] = { { tf, POLLIN, 0 }, { kb_fd, POLLIN, 0 } };
+        struct pollfd p[3] = { { tf, POLLIN, 0 }, { kb_fd, POLLIN, 0 }, { ui_fd_extra, POLLIN, 0 } };
 #endif
-        poll(p, kb_fd >= 0 ? 2 : 1, 1000);
+        poll(p, 3, 1000); /* los fd negativos se ignoran */
+        if (ui_fd_extra >= 0 && ui_extra_leer) ui_extra_leer();
         teclas_fisicas();
     }
     wifi_cerrar(); leer_guardar_todo(); est_guardar_hist(); est_guardar_aj();

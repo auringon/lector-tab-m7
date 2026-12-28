@@ -20,7 +20,10 @@ void g_marcar(int y0, int y1);
 Fuente *g_fuente(const char *ruta, int px);
 Fuente *g_inter(int px, int negrita);   /* Inter Regular/Bold de ese tamano (con cache) */
 Fuente *g_serif(int px, int negrita);   /* DejaVu Serif */
+Fuente *g_mono(int px, int negrita);    /* DejaVu Sans Mono (terminal) */
 Fuente *g_iconos(int px);               /* symbols.ttf */
+/* celda de terminal: bg 0xff000000 = no rellenar */
+void g_celda(Fuente *f, int x, int y, int cw, int ch, u32 cp, u32 fg, u32 bg, int subr);
 int g_alto(Fuente *f);
 int g_ancho(Fuente *f, const char *s);
 /* Texto dentro de una caja (x,y,w,h): centrado en vertical por la altura de mayuscula; align 0 izq 1 centro 2 der; recorta con ... */

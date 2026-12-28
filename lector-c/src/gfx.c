@@ -50,6 +50,7 @@ static Fuente *buscar(const char *archivo, const char *dir2, int px, Tabla *t) {
 }
 Fuente *g_inter(int px, int neg) { static Tabla t[2]; return buscar(neg ? "Inter_18pt-Bold.ttf" : "Inter_18pt-Regular.ttf", NULL, px, &t[!!neg]); }
 Fuente *g_serif(int px, int neg) { static Tabla t[2]; return buscar(neg ? "DejaVuSerif-Bold.ttf" : "DejaVuSerif.ttf", "/usr/share/fonts/dejavu", px, &t[!!neg]); }
+Fuente *g_mono(int px, int neg) { static Tabla t[2]; return buscar(neg ? "DejaVuSansMono-Bold.ttf" : "DejaVuSansMono.ttf", "/usr/share/fonts/dejavu", px, &t[!!neg]); }
 Fuente *g_iconos(int px) { static Tabla t; return buscar("symbols.ttf", NULL, px, &t); }
 int g_alto(Fuente *f) { return (int)((f->cara->size->metrics.height >> 6) + 1); }
 
@@ -109,6 +110,16 @@ void g_caja(Fuente *f, int x, int y, int w, int h, int al, const char *s, u32 c)
     int bx = al == 1 ? x + (w - tw) / 2 : al == 2 ? x + w - tw : x;
     int base = (int)(y + h / 2.0 + 0.364 * f->px + 0.5);
     dibujar_texto(f, bx, base, s, c);
+}
+/* Celda de terminal: relleno bg y un glifo (cp) pegado al origen de la celda; ch = alto de la celda */
+void g_celda(Fuente *f, int x, int y, int cw, int ch, u32 cp, u32 fg, u32 bg, int subr) {
+    g_marcar(y, y + ch);
+    if (bg != 0xff000000u) g_rect(x, y, cw, ch, bg);
+    if (cp > ' ') {
+        Glifo *g = glifo(f, cp); int base = y + ch * 3 / 4;
+        for (int j = 0; j < g->h; j++) for (int i = 0; i < g->w; i++) pon(x + g->izq + i, base - g->arriba + j, fg, g->bm[j * g->w + i]);
+    }
+    if (subr) g_rect(x, y + ch - 3, cw, 1, fg);
 }
 static int parrafo(Fuente *f, int x, int y, int w, int paso, int al, const char *s, u32 c, int max, int dibujar) {
     int lineas = 0;

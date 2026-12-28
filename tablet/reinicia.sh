@@ -1,36 +1,26 @@
-# instala lo que hay en /data/linux/n y reinicia la sesion sin reiniciar la tablet
+# instala lo que hay en /data/linux/n y reinicia la sesion (con tinit, reinicia la tablet de forma limpia)
 cd /data/linux; H=alpine/root; N=n
-for p in $(ps -A -o PID,ARGS | grep -E 'lector-arranque|lector\.sh|sesion\.sh|tableta (arranque|sesion)' | grep -v grep | awk '{print $1}'); do kill -9 $p; done
-for q in cage Xwayland android.hardware.graphics.composer@2.1-service udevd; do p=$(pidof $q) && kill -9 $p; done
+for p in $(ps -A -o PID,ARGS | grep -E 'lector-arranque|lector\.sh|tableta (arranque|sesion)' | grep -v grep | awk '{print $1}'); do kill -9 $p; done
 cp $N/entrar.sh $N/lector.sh .
-cp $N/usuarios.sh $H/; chmod 755 $H/usuarios.sh; sh entrar.sh "sh /root/usuarios.sh" > /dev/null 2>&1
-cp $N/preajustes.lua $N/xorg.conf $N/parche.lua $N/red.sh $N/musica.sh $N/paquetes.sh  $N/pk $N/escritorio/abriendo.raw $H/
-chmod 755 $H/*.sh # desde Windows llegan sin permiso y el WiFi se quedaba sin direccion
+cp $N/red.sh $N/musica.sh $N/paquetes.sh $H/; chmod 755 $H/*.sh
 mkdir -p alpine/usr/bin; cp $N/pk alpine/usr/bin/; chmod 755 alpine/usr/bin/pk
-cp $N/escritorio/Xresources $H/.Xresources
-mkdir -p $H/.local/share/applications $H/.icewm/themes/tablet $H/.config/gtk-3.0 $H/.config/pcmanfm/default $H/.config/libfm
-cp $N/escritorio/aplicaciones/leer.desktop $H/.local/share/applications/; cp $N/escritorio/aplicaciones/mimeapps.list $H/.config/
-cp -r $N/escritorio/icewm/* $H/.icewm/
-cp $N/escritorio/gtk-3.0/* $H/.config/gtk-3.0/; cp $N/escritorio/pcmanfm/pcmanfm.conf $H/.config/pcmanfm/default/; cp $N/escritorio/libfm/* $H/.config/libfm/
-cp -r $N/tableta.koplugin $N/simpleui.koplugin alpine/opt/koreader/lib/koreader/plugins/
-mkdir -p alpine/usr/share/fonts/inter; cp $N/simpleui.koplugin/fonts/inter/Inter_18pt-Regular.ttf $N/simpleui.koplugin/fonts/inter/Inter_18pt-Bold.ttf alpine/opt/koreader/lib/koreader/fonts/nerdfonts/symbols.ttf alpine/usr/share/fonts/inter/; chmod 755 alpine/usr/share/fonts/inter; chmod 644 alpine/usr/share/fonts/inter/*; sh entrar.sh fc-cache # misma letra e iconos en todas las pantallas
-mkdir -p $H/.config/koreader/patches; cp $N/patches/2-libros.lua $H/.config/koreader/patches/
+mkdir -p alpine/usr/share/fonts/inter; cp $N/fuentes/*.ttf alpine/usr/share/fonts/inter/; chmod 755 alpine/usr/share/fonts/inter; chmod 644 alpine/usr/share/fonts/inter/*
 [ -e alpine/dev/mtk_disp_mgr ] || mknod -m 600 alpine/dev/mtk_disp_mgr c 235 0
+# clave publica para SSH (la genera pc/ssh-clave.sh); sin ella dropbear no se abre
+[ -e $N/authorized_keys ] && { mkdir -p -m 700 $H/.ssh; cp $N/authorized_keys $H/.ssh/authorized_keys; chmod 600 $H/.ssh/authorized_keys; }
 # Binarios compilados en la PC (pc/compilar-arm.sh) y copiados a $N/bin por pc/desplegar.sh: aqui NO se invoca gcc.
-LUA='/opt/koreader/lib/koreader/luajit parche.lua && /opt/koreader/lib/koreader/luajit -e "assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/main.lua\")) for _, f in ipairs{ \"piezas\", \"wifi\", \"musica\", \"paquetes\" } do assert(loadfile(\"/opt/koreader/lib/koreader/plugins/tableta.koplugin/\" .. f .. \".lua\")) end"'
-  { cd $N/bin && sha256sum -c SHA256SUMS > /dev/null 2>&1; } && cd /data/linux \
-    && cp $N/bin/tableta $H/tableta.new && cp $N/bin/botones $H/botones.new && cp $N/bin/barra $H/barra.new && cp $N/bin/novt.so $H/novt.new \
-    && for b in lector-arranque papel dependencias; do cp $N/bin/$b $H/$b.new && chmod 755 $H/$b.new && mv $H/$b.new $H/$b || exit 1; done \
-    && chmod 755 $H/tableta.new $H/botones.new $H/barra.new $H/novt.new \
-    && { [ ! -e $N/bin/lector-c ] || { mkdir -p $H/lector-c && cp $N/bin/lector-c $H/lector-c/lector-c.new && chmod 755 $H/lector-c/lector-c.new && mv $H/lector-c/lector-c.new $H/lector-c/lector-c; }; } \
-    && sh entrar.sh "cd /root && $LUA" || { echo 'binarios faltantes o corruptos (o chequeo lua fallido): se relanza la sesion anterior'; cd /data/linux; setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null & exit 1; }
-for q in luajit icewm pcmanfm badwolf svkbd-mobile-intl; do p=$(pidof $q) && kill $p; done; p=$(pidof barra) && kill $p; sleep 1; kill $(pidof botones) $(pidof Xorg); sleep 1
-mv $H/tableta.new $H/tableta; mv $H/botones.new $H/botones; mv $H/barra.new $H/barra; mv $H/novt.new $H/novt.so
-# con tinit (sin init de Android) no hay servicio que relance la sesion: reinicio limpio de la tablet y arranca con los archivos nuevos
+{ cd $N/bin && sha256sum -c SHA256SUMS > /dev/null 2>&1; } && cd /data/linux \
+  && cp $N/bin/tableta $H/tableta.new && cp $N/bin/botones $H/botones.new && chmod 755 $H/tableta.new $H/botones.new \
+  && for b in lector-arranque papel dependencias; do cp $N/bin/$b $H/$b.new && chmod 755 $H/$b.new && mv $H/$b.new $H/$b || exit 1; done \
+  && { mkdir -p $H/lector-c && cp $N/bin/lector-c $H/lector-c/lector-c.new && chmod 755 $H/lector-c/lector-c.new && mv $H/lector-c/lector-c.new $H/lector-c/lector-c; } \
+  || { echo 'binarios faltantes o corruptos: no se instala nada'; exit 1; }
+mv $H/tableta.new $H/tableta; mv $H/botones.new $H/botones
+# con tinit no hay servicio que relance la sesion: reinicio limpio y arranca con los archivos nuevos
 if [ "$(tr '\0' ' ' < /proc/1/cmdline)" = "/system/bin/tinit " ]; then
   echo "tinit: reinicio limpio"; sync; $H/tableta limpiar > /dev/null 2>&1; sync; echo u > /proc/sysrq-trigger; echo b > /proc/sysrq-trigger; exit 0
 fi
+kill $(pidof botones) $(pidof lector-c); sleep 1
 setsid nohup sh /data/linux/lector.sh > /data/linux/lector.txt 2>&1 < /dev/null &
-i=0; while [ $i -lt 40 ] && ! { pidof luajit && [ -e alpine/run/tableta/pan ]; } > /dev/null; do sleep 1; i=$((i+1)); done; sleep 6; echo "lector: $i s"
-ps -A -o RSS,NAME | grep -E 'Xorg|luajit|icewm|pcmanfm|botones|wpa|udhcpc'
-cat $H/red.txt $H/papel.txt $H/preajustes.txt $H/icewm.txt $H/xorg.out $H/ko.txt | tail -30
+i=0; while [ $i -lt 40 ] && ! pidof lector-c > /dev/null; do sleep 1; i=$((i+1)); done; sleep 3; echo "lector: $i s"
+ps -A -o RSS,NAME | grep -E 'lector-c|botones|wpa|udhcpc|dropbear'
+cat $H/red.txt $H/papel.txt $H/lector-c.txt | tail -20

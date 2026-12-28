@@ -1,8 +1,8 @@
 # Recuperación del lector
 
-Con `/root/.usar-lector-c` en Alpine y el binario ejecutable, `tableta sesion` inicia `lector-c`.
-Si termina tres veces seguidas en menos de 20 segundos por intento, el supervisor abre KOReader y le da tres intentos propios.
-Una ejecución de al menos 20 segundos reinicia el contador. Los pedidos de apagado o reinicio quedan fuera de la cuenta.
+`tableta sesion` inicia `lector-c` (el lector nativo). Si termina tres veces seguidas en menos de 20 segundos por intento, la sesión
+falla; `lector-arranque.sh` la reintenta y, tras tres fallas, reinicia. Si el arranque con `tinit` no llega a 60 s con el lector vivo,
+el siguiente arranque usa Android una vez (ver `init/` y `CONTINUAR-NOCHE.md`).
 
-La marca se ignora hasta que termine la sesión gráfica. La próxima sesión vuelve a probar `lector-c`.
-Para mantener KOReader en las siguientes sesiones, borrá `/root/.usar-lector-c` dentro de Alpine.
+No hay respaldo gráfico (KOReader/X se quitaron): el respaldo es Android. Además `tinit` vigila el latido del lector
+(`/run/tableta/vivo`): si el bucle se cuelga 75 s, reinicia la tableta.

@@ -282,11 +282,9 @@ static int etapa1(void) {
   snprintf(b, sizeof b, "%sprotect1", bn); if (mount(b, "/mnt/vendor/protect_f", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, "")) LOG("protect1: %s\n", strerror(errno));
   snprintf(b, sizeof b, "%sprotect2", bn); if (mount(b, "/mnt/vendor/protect_s", "ext4", MS_NOSUID | MS_NODEV | MS_NOATIME, "")) LOG("protect2: %s\n", strerror(errno));
   LOG("montajes: ok\n");
-  restaurar_props();
-  usb_adb();
-  LOG("usb/adb: listo\n");
   close(open("/dev/tinit-modo", O_WRONLY | O_CREAT, 0600)); /* tableta lo mira: aqui el WiFi lo enciende el kernel despues del launcher */
-  if (fork() != 0) return 1; /* el padre sigue con la sesion; este hijo prepara la conectividad (WiFi) en paralelo */
+  if (fork() != 0) return 1; /* el padre sigue YA con la sesion (el lector no necesita propiedades ni USB ni WiFi); este hijo prepara todo eso en paralelo */
+  restaurar_props();
   /* conectividad (WiFi) */
   insmod("/vendor/lib/modules/wmt_drv.ko");
   coldboot();
@@ -309,15 +307,29 @@ static int etapa1(void) {
   { char *a[] = { "/vendor/bin/thermal", NULL }; correr(a, 0); }
   LOG("conectividad: lanzada\n");
   close(open("/dev/tinit-wmt-listo", O_WRONLY | O_CREAT, 0600));
+  usb_adb(); /* al final: el WiFi (lo que mas tarda) no espera por el USB */
+  LOG("usb/adb: listo\n");
   _exit(0);
 }
 
-static void vigilante(void) { /* si en 90 s no hay pantalla, reinicia: el proximo arranque usa Android (marca /cache/tinit.try) */
+/* mtime del latido que escribe lector-c cada segundo (0 si no existe) */
+static time_t latido_mtime(void) { struct stat st; return stat("/data/linux/alpine/run/tableta/vivo", &st) ? 0 : st.st_mtime; }
+
+static void vigilante(void) { /* si en 150 s no hay pantalla, reinicia (el proximo arranque usa Android: marca /cache/tinit.try); despues vigila el latido del lector */
   if (fork() == 0) {
     sleep(150);
     /* sin lector en pantalla, o (con adb activado) sin canal de control, no hay forma de arreglar nada a distancia: vuelve a Android */
-    if (access("/data/linux/alpine/run/tableta/listo", F_OK) != 0 || (access("/cache/tinit.adb", F_OK) == 0 && access("/dev/tinit-canal", F_OK) != 0)) { LOG("vigilante: sin X o sin canal, reinicio\n"); sync(); reboot(RB_AUTOBOOT); }
-    _exit(0);
+    if (access("/data/linux/alpine/run/tableta/listo", F_OK) != 0 || (access("/cache/tinit.adb", F_OK) == 0 && access("/dev/tinit-canal", F_OK) != 0)) { LOG("vigilante: sin lector o sin canal, reinicio\n"); sync(); reboot(RB_AUTOBOOT); }
+    /* perro guardian de software: el kernel de esta tablet no expone /dev/watchdog (solo reinicia si el propio kernel se cuelga). Si el lector
+     * esta vivo pero su bucle se colgo, el latido deja de cambiar: 5 muestras seguidas (75 s) iguales = reinicio limpio */
+    time_t ult = latido_mtime(); int iguales = 0;
+    for (;;) {
+      sleep(15);
+      time_t m = latido_mtime();
+      if (m && m == ult) { if (++iguales >= 5) { LOG("vigilante: el lector no late hace 75 s, reinicio\n"); sync(); reboot(RB_AUTOBOOT); } }
+      else iguales = 0;
+      ult = m;
+    }
   }
 }
 
@@ -333,7 +345,7 @@ static void supervisar(void) {
     pid_t q;
     while ((q = wait(&st)) != p) if (q < 0 && errno != EINTR) break;
     LOG("lector-arranque salio (%d)\n", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
-    { char *c[] = { "/system/bin/sh", "-c", "for f in /data/linux/arranque.txt /data/linux/alpine/root/xorg.out /data/linux/alpine/root/xorg.log /data/linux/alpine/root/lector-c.txt /data/linux/alpine/root/botones.txt /data/linux/alpine/root/icewm.txt; do echo == $f; tail -n 40 $f; done >> /cache/tinit.log 2>&1", NULL }; correr(c, 1); }
+    { char *c[] = { "/system/bin/sh", "-c", "for f in /data/linux/arranque.txt /data/linux/alpine/root/lector-c.txt /data/linux/alpine/root/botones.txt; do echo == $f; tail -n 40 $f; done >> /cache/tinit.log 2>&1", NULL }; correr(c, 1); }
     if (time(NULL) - t0 > 120) fallas = 0; /* una caida tras mucho uso no cuenta como arranque fallido */
     if (++fallas >= 3) { sync(); reboot(RB_AUTOBOOT); }
     sleep(3);

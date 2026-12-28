@@ -81,3 +81,20 @@ Resultado final: el lector se lanza a los **5,2 s** del encendido (28,0 s al emp
 
 Faltaba en el WiFi: `wmt_launcher` no encontraba `/dev/stpwmt` porque el nodo lo crea `wmt_loader` y no habia coldboot despues; ahora el WiFi levanta en el primer intento y sin esperas fijas.
 Sin X no hay KOReader de respaldo (necesita X): si lector-c cae 3 veces la sesion falla y `lector-arranque.sh`/`tinit` reinician; tinit vuelve a Android si el arranque con tinit no llega a 60 s de lector vivo.
+
+## Quinta ronda: sin X, terminal/archivos propios y arranque en paralelo (28-12-2026)
+
+Cambios: `lector-c` trae terminal (libvterm), archivos y la web (w3m en la terminal); se quitaron Xorg, IceWM, GTK, pcmanfm, badwolf, svkbd, xterm y KOReader. `tinit` arranca la sesión apenas montó `/data` y deja props, WiFi y USB para un proceso hijo en paralelo.
+
+| | Ronda anterior (sin X, X a pedido) | Ahora |
+|---|---|---|
+| Lector a la vista (desde el kernel) | 4,3 s | **1,65 s** |
+| WiFi conectado | 9,5 s | **8,5 s** |
+| RSS total de todos los procesos | 44 MB | **34 MB** |
+| MemAvailable en reposo | 862 MB | **872 MB** |
+| CPU en reposo (30 s) | 0,11 % | **0,09 %** |
+| Navegador abierto (RSS) | badwolf+WebKit ~240 MB | **w3m ~7 MB** |
+| Ventana externa (archivos/terminal) | 8-10 s (arranca Xorg) | **instantánea** |
+
+El kernel tarda ~0,9 s hasta `tinit` (PID 1); lo que sigue es nuestro. Recompilar el kernel solo podría recortar parte de ese 0,9 s: no vale el riesgo (no hay forma de recuperar un kernel que no arranca sin tocar la tableta).
+Perro guardián: el kernel no expone `/dev/watchdog`; `tinit` vigila el latido `/run/tableta/vivo` que escribe el lector cada segundo (5 muestras de 15 s iguales = reinicio). Probado con `kill -STOP lector-c`: reinició a los ~90 s.

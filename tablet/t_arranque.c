@@ -43,7 +43,7 @@ static int propiedad(const char *k, const char *v) {
 
 /* Nodos del chroot: solo null, zero, full, random, urandom, tty y ptmx son 0666; fb0, input, audio, rtc0 y
  * mtk_disp_mgr son 0600 root: Badwolf (uid navegador) no debe leer la pantalla ni los eventos de entrada.
- * Root (tableta, botones, Xorg, KOReader, lector-c, mpv) sigue funcionando igual. */
+ * Root (tableta, botones, lector-c, mpv) sigue funcionando igual. */
 static void nodo(const char *origen, const char *destino, mode_t modo) {
   struct stat st;
   if (stat(origen, &st) < 0 || !S_ISCHR(st.st_mode)) return;

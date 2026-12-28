@@ -1,93 +1,64 @@
 # Lector Linux para Lenovo Tab M7 (TB-7305F)
 
-Convierte la tableta en un lector: al encender abre Linux directo, sin interfaz de Android. Es Alpine Linux armv7 con KOReader, un fork de SimpleUI y pantallas propias de WiFi, música, paquetes y brillo. Todo en blanco y negro con un tono crema.
+Convierte la tableta en un lector: al encender abre Linux directo, sin Android ni servidor X. Es Alpine Linux armv7 (musl) y un lector nativo en C (`lector-c`: MuPDF + FreeType) que dibuja directo en el framebuffer, con biblioteca, historial, audiolibros y música, WiFi, brillo, y una terminal, un explorador de archivos y un navegador de texto propios. Todo en tono papel.
 
 ## Cómo está armado
 
-El kernel, `init` y los drivers (`/vendor`) son los de fábrica: el chip MT8321 no tiene soporte libre completo. `init` arranca un único servicio, `lector`, que detiene lo que sobra y abre Alpine en `/data/linux/alpine`. No queda ninguna app ni pantalla de Android.
+- **`tinit`** (`tablet/init/`): un `init` propio en C (PID 1) que reemplaza al de Android. Monta lo mínimo, restaura el estado que necesitan los daemons cerrados de MediaTek y lanza el lector en ~1,6 s desde que arranca el kernel; el WiFi se prepara en paralelo (~8 s). Respaldo: con Vol− apretado arranca Android; si el arranque con `tinit` no llega a 60 s con el lector vivo, el siguiente arranque usa Android una vez; un perro guardián reinicia si el lector se cuelga.
+- **Lector** (`lector-c/`): UI propia sobre el framebuffer y el evdev táctil. Terminal con libvterm + pty, archivos y web (w3m dentro de la terminal) incluidos; no hay Xorg, IceWM, GTK ni KOReader.
+- **Procesos que quedan de Android** (binarios cerrados de MediaTek, ~11 MB): `wmt_launcher`, `wlan_assistant`, `fuelgauged`, `thermal` y, solo con adb activado, `adbd`.
+- **SSH por WiFi** (dropbear, solo con clave): `pc/ssh-clave.sh`, `pc/tab.sh 'orden'`, `pc/desplegar-ssh.sh`.
 
 | Carpeta | Contenido |
 |---|---|
-| `tablet/` | Sesión, botones, WiFi, sonido, paquetes y tono de pantalla |
-| `tablet/tableta.koplugin/` | Pantallas de WiFi, Música y Paquetes para KOReader |
-| `tablet/escritorio/` | IceWM, PCManFM, teclado y la barra común |
-| `tablet/arranque/` | Servicio de arranque y limpieza de `/system` |
-| `simpleui.koplugin/` | Fork de SimpleUI 3.2.0 |
-| `gpu/` | Archivo historico: notas del modo GPU descartado (`gpu/LEEME.md`, scripts borrados, siguen en git) y prueba del decodificador OMX (`gpu/omx/`). No se instala |
-| `pc/` | Compilar en la PC (`compilar-arm.sh`), desplegar, capturar pantalla y ejecutar órdenes por adb (variable `ADB`); las herramientas de PC estan en Rust (`pc/rs`) |
+| `tablet/` | Sesión (`t_sesion.c`), botones y táctil (`botones.c`), WiFi, sonido, paquetes, tono de pantalla |
+| `tablet/init/` | `tinit` (PID 1) e instalador |
+| `tablet/arranque/` | Servicio de arranque, limpieza de `/system`, sepolicy |
+| `lector-c/` | El lector (`src/`), tipografías (`fuentes/`) y diseño |
+| `pc/` | Compilar en la PC (`compilar-arm.sh`), desplegar (adb o SSH), capturar pantalla, tocar la pantalla de forma sintética |
+| `gpu/`, `kernel/` | Notas históricas: modo GPU descartado, kernel |
 
-## Terminal y paquetes
+## Terminal, archivos y web
 
-- Botón **Terminal** en el inicio y en el menú (xterm + bash, con teclado en pantalla).
-- `pk buscar|instalar|quitar|actualizar|lista|info` instala paquetes de Alpine sin recordar `apk`.
-
-## Navegador
-
-**Badwolf** (WebKitGTK, botón *Internet*): pestañas, barra de URL y botones grandes, apto para tocar. Sin Firefox ni YouTube: la tableta no decodifica video por hardware y no alcanza para reproducirlo.
-
-- **Seguridad:** Badwolf corre como el usuario sin privilegios `navegador` (uid 1001, sin wheel/doas/input/video/audio; solo el grupo `aid_inet` 3003 que Android exige para tener red), con `setpriv --nnp`, perfil y cookies en `/home/navegador` (0700) y `XDG_RUNTIME_DIR` en `/home/navegador/.run`. El sandbox propio de WebKit sigue apagado (bwrap no funciona en el kernel 4.9), así que el aislamiento es el usuario. Acceso a X con `xhost +si:localuser:navegador`; el servidor X no tiene control de acceso global.
-- JavaScript viene **apagado** en cada pestaña (es una opción de privacidad de Badwolf); se activa con el botón **JS** a la izquierda de la barra de URL.
-- No hay sandbox (`bwrap` no funciona en este kernel) ni GL (no hay DRI3): `tableta ventana` (`tablet/t_ventana.c`) lo lanza con `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` y `WEBKIT_DISABLE_COMPOSITING_MODE=1`.
-- Consumo medido (RAM usada del sistema, base 121 MB con KOReader+Xorg+IceWM): página en blanco +40 MB, Wikipedia con JS +72 MB, lanacion.com.ar con JS +200 MB.
-- Sitios con video pueden cerrar el proceso web ("Crashed"); recargar la pestaña lo recupera.
+- **Terminal**: emulador libvterm, 60×32, historial arrastrando, teclado en pantalla con Esc/Tab/Ctrl/^C/flechas y símbolos. Es una shell de root (como `ssh`).
+- **Archivos**: carpetas, abrir libros en el lector, audio en Música, el resto con `less`, borrar con confirmación, "terminal aquí".
+- **Web**: `w3m` (navegador de texto, ~7 MB) dentro de la terminal. Sin JavaScript ni imágenes; sin video.
+- `pk buscar|instalar|quitar|actualizar|lista|info` instala paquetes de Alpine.
 
 ## Botones
 
 - **Encendido:** apaga o prende la pantalla. Con batería, además suspende el equipo, salvo que haya música sonando.
-- **Volumen + y − juntos, 3 segundos:** reinicia.
+- **Volumen + y − juntos, 3 segundos:** reinicia. Volumen: música o pasar página.
 - Sin uso, se duerme a los 10 minutos.
 
 ## Instalación
 
 Hace falta el bootloader desbloqueado (borra los datos) y un sistema con `adb root`; se usó una imagen genérica de phh-treble. **Antes de empezar, respaldá todas las particiones.**
 
-1. `./armar.sh` en Linux o WSL: baja Alpine y KOReader, y verifica sus sha256.
-2. Copiar el contenido de `armado/` a `/data/linux/`.
-3. Si `armar.sh` avisó que faltan paquetes, correr en la tableta la orden `apk add` que muestra.
-4. `pc/desplegar.sh`: copia los archivos, compila lo necesario y abre el lector.
-5. `sh /data/linux/n/instala-arranque.sh`: deja el lector como único inicio.
-
-Si falla más de tres veces seguidas al arrancar, no abre el lector y deja adb activo para repararlo.
+1. `./armar.sh` en Linux: baja Alpine y verifica su sha256; compila en la PC.
+2. Copiar `armado/` a `/data/linux/` y correr en la tableta la orden `apk add` de `paquetes.txt`.
+3. `pc/ssh-clave.sh` y `pc/desplegar.sh`: copia los archivos y reinicia.
+4. `sh /data/linux/n/instala-arranque.sh` y `ADB=... sh tablet/init/instala-tinit.sh activar`: dejan `tinit` y el lector como único inicio. (`activar --adb-root` deja adb de root sin clave: solo para desarrollar.)
 
 ### Quitar lo que sobra de Android (opcional)
 
-`dependencias.c` (C, precompilado en la PC: `build-arm/dependencias`, lo copia `desplegar.sh` a `/root` de Alpine) calcula en la tableta qué archivos de `/system` no se usan, y `aparta.sh` los mueve sin borrarlos:
+`dependencias.c` calcula qué archivos de `/system` no se usan y `aparta.sh` los mueve sin borrarlos (ver `tablet/arranque/`). En la tableta de referencia `/system` pasó de 362 MB a 72 MB. **Android se conserva como respaldo de arranque**, no lo borres del todo.
 
-```sh
-sh /data/linux/entrar.sh '/root/dependencias /proc/1/root > /tmp/borrar.txt'
-sh /data/linux/n/arranque/aparta.sh /data/linux/alpine/tmp/borrar.txt
-# reiniciar y probar todo; si algo falla: aparta.sh volver
-sh /data/linux/n/arranque/aparta.sh borrar   # definitivo
-```
+## Medidas
 
-En la tableta de referencia `/system` pasó de 362 MB a 72 MB.
+Ver `MEDIDAS.md`: lector a la vista a ~1,6 s del arranque del kernel (era 28 s con Android + KOReader), ~34 MB de RSS en total, 0,09 % de CPU en reposo, ~870 MB libres.
 
 ## Estado
 
-- Probado en una sola tableta: arranque, WiFi, música, navegador (Badwolf), archivos, brillo y reinicio.
-- `armar.sh` y la instalación desde cero no se probaron de punta a punta.
-- Falta probar la suspensión con batería, los auriculares y los botones de volumen.
-- Sin aceleración gráfica: la GPU Mali-400 sólo tiene driver para Android; el modo GPU se probó y se descartó (`gpu/LEEME.md`).
-
-## Compartir: qué funciona y qué se descartó
-
-**Funciona:** arranque directo al lector, WiFi, música, navegador Badwolf, archivos, brillo, reinicio por botones. `/system` pasó de 362 MB a 72 MB.
-
-**Descartado, con números:**
-
-- **GPU (Mali-400, modo libhybris + cage):** funcionaba, pero en reposo cage + composer gastaban ~22 % de un núcleo, no convivía con `botones` (apagado de pantalla) y exige el init de Android. Ver `gpu/LEEME.md`.
-- **Decodificador de video de MediaTek (OMX):** decodifica H.264 sólo hasta ~928x522 y no mejora al decodificador por software; por eso se quitó YouTube.
-- **Kernel propio:** no hay fuente verificada y el ahorro estimado es ~20-50 MB de 975 MB (2-5 %, estimación, no medición). Se recomienda reempaquetar el `boot.img` con el mismo kernel (`kernel/LEEME.md`, `KERNEL.md`). **El `boot.img` no se publica** (kernel GPLv2 sin fuente nuestra; sin probar).
-
-**Instalar desde cero:** ver *Instalación* (respaldar todas las particiones antes). **Restaurar:** `fastboot flash boot boot-ANTES.img` (o `dd` con adb root); si no arranca, modo BROM con mtkclient (`kernel/LEEME.md`).
-
-**Binarios:** en *Releases* están `botones`, `papel`, `barra` y `novt.so` (compilados de `tablet/*.c` en la PC con `pc/compilar-arm.sh` (gcc/musl armhf de Alpine v3.25 bajo qemu-user); sha256 en el Release). Sirven sólo en Alpine armv7 musl.
+- Probado en una sola tableta: arranque, WiFi, SSH, música, terminal, archivos, web (w3m), brillo, reinicio, perro guardián.
+- Sin probar con dedo real: el táctil se probó con toques sintéticos (`pc/toque.sh`). Sin probar: Apagar, teclas físicas de volumen en el lector.
+- Sin aceleración gráfica: la GPU Mali-400 sólo tiene driver para Android; el modo GPU se descartó (`gpu/LEEME.md`).
+- Kernel propio: descartado. Con el kernel de fábrica `tinit` arranca a los ~0,9 s; recompilarlo no ahorra nada medible y un kernel que no arranca no se puede recuperar a distancia (`KERNEL.md`). **El `boot.img` no se publica.**
 
 ## Licencia
 
-AGPL-3.0 (`LICENSE`), salvo `simpleui.koplugin/`, que es GPL-3.0. Ver `CREDITOS.md`.
+AGPL-3.0 (`LICENSE`). Ver `CREDITOS.md`.
 
 ## Compilar (todo en la PC)
 
-La tableta **no compila nada**: `pc/compilar-arm.sh` arma en la PC un rootfs Alpine armv7 v3.25 (el mismo `minirootfs` de `armar.sh`, sha256 fijado) en `~/respaldos-tablet/alpine-armv7-build/`, lo ejecuta con `bwrap` (sin root) + `qemu-user`, instala los `-dev` y compila `tableta`, `botones`, `papel`, `barra`, `novt.so`, `lector-arranque`, `dependencias` y `lector-c` con el mismo gcc, musl y librerías (mismas versiones) que la tableta. Salida: `~/respaldos-tablet/build-arm/` con `SHA256SUMS` y `MANIFIESTO` (commit, versiones, tiempos); los binarios no se suben al repo. `pc/desplegar.sh` la llama sola y copia los binarios con `adb push`; `reinicia.sh` verifica el sha256 y los instala, sin invocar gcc.
-Con esto `gcc`, `musl-dev` y `linux-headers` (~95 MB) ya no hacen falta para `reinicia.sh`, `armar.sh` ni `dependencias`; se pueden quitar de la tableta y de `paquetes.txt` cuando `lector-c/probar.sh` tambien compile en la PC.
+La tableta **no compila nada**: `pc/compilar-arm.sh` arma en la PC un rootfs Alpine armv7 v3.25 en `~/respaldos-tablet/alpine-armv7-build/`, lo ejecuta con `bwrap` (sin root) + `qemu-user`, instala los `-dev` y compila `tableta`, `botones`, `papel`, `lector-arranque`, `dependencias` y `lector-c` con el mismo gcc, musl y librerías que la tableta. Salida: `~/respaldos-tablet/build-arm/` con `SHA256SUMS` y `MANIFIESTO`; los binarios no se suben al repo. `pc/desplegar.sh` (adb) y `pc/desplegar-ssh.sh` (WiFi) la llaman solas.

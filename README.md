@@ -10,16 +10,25 @@ El kernel, `init` y los drivers (`/vendor`) son los de fábrica: el chip MT8321 
 |---|---|
 | `tablet/` | Sesión, botones, WiFi, sonido, paquetes y tono de pantalla |
 | `tablet/tableta.koplugin/` | Pantallas de WiFi, Música y Paquetes para KOReader |
-| `tablet/escritorio/` | IceWM, PCManFM, Firefox, teclado y la barra común |
+| `tablet/escritorio/` | IceWM, PCManFM, teclado y la barra común |
 | `tablet/arranque/` | Servicio de arranque y limpieza de `/system` |
 | `simpleui.koplugin/` | Fork de SimpleUI 3.2.0 |
-| `gpu/` | Prueba de EGL con la Mali-400 (sólo funciona con el driver de Android) |
+| `gpu/` | Modo GPU con la Mali-400 (libhybris + cage): **descontinuado**, ver `gpu/LEEME.md`. No se instala en la tableta |
 | `pc/` | Desplegar, capturar pantalla y ejecutar órdenes por adb (variable `ADB`) |
 
 ## Terminal y paquetes
 
 - Botón **Terminal** en el inicio y en el menú (xterm + bash, con teclado en pantalla).
 - `pk buscar|instalar|quitar|actualizar|lista|info` instala paquetes de Alpine sin recordar `apk`.
+
+## Navegador
+
+**Badwolf** (WebKitGTK, botón *Internet*): pestañas, barra de URL y botones grandes, apto para tocar. Sin Firefox ni YouTube: la tableta no decodifica video por hardware y no alcanza para reproducirlo.
+
+- JavaScript viene **apagado** en cada pestaña (es una opción de privacidad de Badwolf); se activa con el botón **JS** a la izquierda de la barra de URL.
+- No hay sandbox (`bwrap` no funciona en este kernel) ni GL (no hay DRI3): `tablet/ventana.sh` lo lanza con `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` y `WEBKIT_DISABLE_COMPOSITING_MODE=1`.
+- Consumo medido (RAM usada del sistema, base 121 MB con KOReader+Xorg+IceWM): página en blanco +40 MB, Wikipedia con JS +72 MB, lanacion.com.ar con JS +200 MB.
+- Sitios con video pueden cerrar el proceso web ("Crashed"); recargar la pestaña lo recupera.
 
 ## Botones
 
@@ -31,7 +40,7 @@ El kernel, `init` y los drivers (`/vendor`) son los de fábrica: el chip MT8321 
 
 Hace falta el bootloader desbloqueado (borra los datos) y un sistema con `adb root`; se usó una imagen genérica de phh-treble. **Antes de empezar, respaldá todas las particiones.**
 
-1. `./armar.sh` en Linux o WSL: baja Alpine, KOReader y el idioma de Firefox, y verifica sus sha256.
+1. `./armar.sh` en Linux o WSL: baja Alpine y KOReader, y verifica sus sha256.
 2. Copiar el contenido de `armado/` a `/data/linux/`.
 3. Si `armar.sh` avisó que faltan paquetes, correr en la tableta la orden `apk add` que muestra.
 4. `pc/desplegar.sh`: copia los archivos, compila lo necesario y abre el lector.
@@ -55,10 +64,10 @@ En la tableta de referencia `/system` pasó de 362 MB a 72 MB.
 
 ## Estado
 
-- Probado en una sola tableta: arranque, WiFi, música, navegador, archivos, brillo y reinicio.
+- Probado en una sola tableta: arranque, WiFi, música, navegador (Badwolf), archivos, brillo y reinicio.
 - `armar.sh` y la instalación desde cero no se probaron de punta a punta.
 - Falta probar la suspensión con batería, los auriculares y los botones de volumen.
-- Sin aceleración gráfica: la GPU Mali-400 sólo tiene driver para Android.
+- Sin aceleración gráfica: la GPU Mali-400 sólo tiene driver para Android; el modo GPU se probó y se descartó (`gpu/LEEME.md`).
 
 ## Licencia
 

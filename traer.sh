@@ -30,12 +30,12 @@ for f in lector-arranque.sh lector.rc dependencias.py aparta.sh; do
     copiar "arranque/$f" "tablet/arranque/$f"
 done
 
-# Escritorio: todo excepto el instalador de idioma de Firefox (se baja de Mozilla) y herramientas PC
+# Escritorio: todo excepto herramientas PC
 if [ -d "$ORIG/escritorio" ]; then
     ( cd "$ORIG/escritorio" && find . -type f ) | while read -r f; do
         f=${f#./}
         case "$f" in
-            firefox/idioma/*|iconos.py|*.DS_Store) continue ;;
+            iconos.py|*.DS_Store) continue ;;
         esac
         copiar "escritorio/$f" "tablet/escritorio/$f"
     done

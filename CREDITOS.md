@@ -9,8 +9,8 @@ Este repositorio combina software de terceros con código propio. Cada parte con
 | KOReader | Lector de libros (binario oficial armhf, sin modificar) | AGPL-3.0 | https://github.com/koreader/koreader |
 | SimpleUI (Doctor Hetfield y colaboradores) | Plugin de interfaz, incluido como fork en `simpleui.koplugin/` (versión 3.2.0) | GPL-3.0 | https://github.com/doctorhetfield-cmd/simpleui.koplugin |
 | Alpine Linux (minirootfs armv7 3.25.1) | Sistema base; se descarga en `armar.sh` | Varias (principalmente MIT, GPL, etc. por paquete) | https://alpinelinux.org |
-| Paquetes de Alpine listados en `paquetes.txt` | Xorg, icewm, pcmanfm, netsurf, firefox-esr, svkbd, mpv, python3, etc. | Cada paquete tiene su licencia (ver `apk info -L` o `/usr/share/doc`) | https://pkgs.alpinelinux.org |
-| Firefox ESR, idioma es-AR | Navegador; el paquete de idioma se descarga de Mozilla en `armar.sh` y no se versiona | MPL-2.0 | https://ftp.mozilla.org |
+| Paquetes de Alpine listados en `paquetes.txt` | Xorg, icewm, pcmanfm, badwolf (WebKitGTK), svkbd, mpv, python3, etc. | Cada paquete tiene su licencia (ver `apk info -L` o `/usr/share/doc`) | https://pkgs.alpinelinux.org |
+| Badwolf (navegador) y WebKitGTK | Navegador liviano; viene de los paquetes de Alpine | BSD-3-Clause / LGPL-2.1 | https://hacktivis.me/projects/badwolf |
 | Inter (The Inter Project Authors) | Tipografía, `simpleui.koplugin/fonts/inter/` | SIL OFL 1.1 (`OFL.txt` incluido en la fuente) | https://github.com/rsms/inter |
 | Geist Pixel (The Geist Project Authors) | Tipografía, `simpleui.koplugin/fonts/Geist_Pixel/` | SIL OFL 1.1 (`OFL.txt` incluido) | https://github.com/vercel/geist-font |
 | Nerd Fonts (símbolos) | Iconos de KOReader; se copia desde el binario de KOReader | MIT (ver licencias incluidas en KOReader) | https://www.nerdfonts.com |

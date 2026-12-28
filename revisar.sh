@@ -42,7 +42,7 @@ buscar() {
 
 # 2. Rutas de usuario de Windows y de Git Bash
 buscar ruta-windows "$WIN_USR|$WIN_USR2|$WIN_USR3|[Uu]sers[/\\\\][A-Za-z]+[/\\\\]AppData"
-# 3. Correos electronicos (se excluyen identificadores de Firefox, no son correos)
+# 3. Correos electronicos
 buscar correo '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' '@firefox\.mozilla\.org'
 # 4. Claves de WiFi con valor real
 buscar clave-wifi '(psk|wep_key[0-9]|password|passphrase)[[:space:]]*=[[:space:]]*"[^"$]{3,}"'

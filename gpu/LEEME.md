@@ -1,5 +1,11 @@
 # GPU Mali-400 desde Alpine (musl) con libhybris
 
+> **DESCONTINUADO (27-12-2026).** La tableta ya no tiene el stack GPU instalado (`/opt/hybris`, `/opt/mali`, `/opt/wlr`,
+> `/data/linux/hal-libs`, binds de `/vendor` y `/system`, cage, XWayland, elogind): el modo funcionaba, pero no rendia mas que
+> Xorg+fbdev con KOReader y solo costaba RAM y espacio. El codigo queda aqui como referencia; los scripts de arranque de la
+> tableta estan en `gpu/tablet/` (antes `tablet/gpu/`) y `tablet/lector.sh` ya no los llama. Para reactivarlo hay que
+> reconstruir todo desde estos scripts y volver a poner el bloque `modo-gpu` en `lector.sh`.
+
 **Resultado (27-12-2026): funciona.** Un programa EGL/GLES2 corriendo en Alpine (musl, armv7) carga el driver Mali de Android
 mediante libhybris y dibuja con la GPU: `GL_RENDERER=Mali-400 MP`, `GL_VERSION=OpenGL ES 2.0`, pixel leído correcto.
 Falta todavía un compositor (wlroots/cage sobre hwcomposer) para ver algo en pantalla; hoy sólo se dibuja fuera de pantalla.

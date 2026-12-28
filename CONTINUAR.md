@@ -37,6 +37,13 @@ Este repo pasa a ser la fuente. **No usar `traer.sh`**: copia desde una carpeta 
 - [ ] Rehacer el respaldo completo de `/data/linux` (el último es anterior a Música y Paquetes). Mandarlo directo a la PC, no a `/tmp`. Contiene la clave WiFi: no subirlo.
 - [ ] `armar.sh` y la instalación desde cero.
 
+## Recortes (27-12-2026)
+
+- Navegador: Badwolf (WebKitGTK). Se quitaron Firefox, YouTube (`yt`, yt-dlp), NetSurf y el modo GPU; ver README.
+- Se quitaron también git, perl, neovim, nmap, zsh y demás herramientas de consola; queda lo que figura en `paquetes.txt`.
+- `gcc`, `musl-dev` y `linux-headers` se conservan: `reinicia.sh` compila `botones.c`, `papel.c` y `novt.c`.
+- `/opt/glibc` **no** se puede borrar: es el cargador que usa el `luajit` de KOReader.
+
 ## Lo que no está en el repo
 
 Los respaldos de las particiones originales de la tableta quedaron sólo en la PC original. Hacen falta para volver a Android o recuperarla si no arranca. Tienen identificadores únicos del equipo: copiarlos por USB, nunca publicarlos.

@@ -12,8 +12,6 @@ ALPINE_URL=https://dl-cdn.alpinelinux.org/alpine/v3.25/releases/armv7/alpine-min
 ALPINE_SHA=8613f913a130001b88e2477f6c032da5c170eb7854aff9a5f3e25c6225235469
 KOREADER_URL=https://github.com/koreader/koreader/releases/download/v2026.07.1/koreader-linux-armhf-v2026.07.1.tar.xz
 KOREADER_SHA=4a5f010dc2f6c70c3fa46acd23a1f665720d3a4f3692882f4995c2029a56fa73
-LANGPACK_URL=https://ftp.mozilla.org/pub/firefox/releases/153.9.0esr/linux-x86_64/xpi/es-AR.xpi
-LANGPACK_SHA=9eb1eb5ac9b43272530b4098316b55d7bda1e6c32b1ebe9c95be3913276224dc
 
 sha256_de() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
@@ -27,7 +25,6 @@ descargar() {
 
 descargar "$ALPINE_URL" "$ALPINE_SHA" "$CACHE/alpine-minirootfs-3.25.1-armv7.tar.gz"
 descargar "$KOREADER_URL" "$KOREADER_SHA" "$CACHE/koreader-linux-armhf-v2026.07.1.tar.xz"
-descargar "$LANGPACK_URL" "$LANGPACK_SHA" "$CACHE/langpack-es-AR.xpi"
 
 # Sistema base y KOReader (extraidos en su propia carpeta)
 rm -rf "$ARMADO" && mkdir -p "$ARMADO/alpine/opt/koreader" "$ARMADO/n"
@@ -45,9 +42,6 @@ done
 cp "$T/entrar.sh" "$T/lector.sh" "$ARMADO/"
 chmod 755 "$ARMADO"/*.sh "$ARMADO"/alpine/root/*.sh
 cp "$T/escritorio/Xresources" "$ARMADO/alpine/root/.Xresources"
-mkdir -p "$ARMADO/alpine/usr/lib/firefox-esr/distribution"
-cp "$T/escritorio/firefox/policies.json" "$ARMADO/alpine/usr/lib/firefox-esr/distribution/"
-cp "$CACHE/langpack-es-AR.xpi" "$ARMADO/alpine/usr/lib/firefox-esr/distribution/"
 cp -r "$T/tableta.koplugin" "$T/../simpleui.koplugin" "$ARMADO/alpine/opt/koreader/lib/koreader/plugins/"
 
 # Paquetes Alpine: requiere qemu-arm-static para ejecutar apk dentro del chroot armv7.

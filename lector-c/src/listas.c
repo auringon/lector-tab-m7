@@ -51,7 +51,7 @@ static void recorrer(const char *dir, int nivel) {
         struct stat st; if (stat(r, &st)) continue;
         if (S_ISDIR(st.st_mode)) { recorrer(r, nivel + 1); continue; }
         if (!es_libro(e->d_name)) continue;
-        if (nlibs == caplibs) { caplibs = caplibs ? caplibs * 2 : 64; libs = realloc(libs, caplibs * sizeof *libs); }
+        if (nlibs == caplibs) { caplibs = caplibs ? caplibs * 2 : 64; libs = XREALLOC(libs, caplibs * sizeof *libs); }
         Libro *l = &libs[nlibs++]; memset(l, 0, sizeof *l);
         { char rp[PATH_MAX]; snprintf(l->ruta, sizeof l->ruta, "%s", realpath(r, rp) ? rp : r); }
         ui_titulo_libro(l->ruta, l->titulo, sizeof l->titulo);
@@ -65,7 +65,7 @@ static void recorrer(const char *dir, int nivel) {
 }
 static int cuenta(int estado) { int n = 0; for (int i = 0; i < nlibs; i++) if (estado < 0 || libs[i].estado == estado) n++; return n; }
 static void filtrar(void) {
-    free(vista); vista = malloc((nlibs + 1) * sizeof *vista); nvista = 0;
+    free(vista); vista = XMALLOC((nlibs + 1) * sizeof *vista); nvista = 0;
     for (int i = 0; i < nlibs; i++) {
         if (filtro == 1 && libs[i].estado != 1) continue;
         if (filtro == 2 && libs[i].estado != 0) continue;
@@ -79,7 +79,7 @@ static void escanear(void) {
     nlibs = 0; recorrer(LIBROS, 0);
     qsort(libs, nlibs, sizeof *libs, cmp_libro);
     filtrar();
-    const char **rs = malloc((nlibs + 1) * sizeof *rs); int n = 0;
+    const char **rs = XMALLOC((nlibs + 1) * sizeof *rs); int n = 0;
     for (int i = 0; i < nlibs; i++) rs[n++] = libs[i].ruta;
     tapas_fondo(rs, n); free(rs);
 }
@@ -169,7 +169,7 @@ static Fila *filas; static int nfilas; static int hfiltro;
 static const char *GRUPOS[4] = { "Hoy", "Ayer", "Esta semana", "Antes" };
 static const char *DSEM[7] = { "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado" };
 static void armar_historial(void) {
-    free(filas); filas = calloc(nhist + 64, sizeof *filas); nfilas = 0;
+    free(filas); filas = XCALLOC(nhist + 64, sizeof *filas); nfilas = 0;
     time_t ahora = time(NULL); struct tm hoy = *localtime(&ahora); hoy.tm_hour = hoy.tm_min = hoy.tm_sec = 0; time_t t0 = mktime(&hoy);
     for (int i = 0; i < nhist && hfiltro != 2; i++) {
         Reg *r = &hist[i]; Fila *f = &filas[nfilas++];

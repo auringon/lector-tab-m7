@@ -1,3 +1,4 @@
+#include "memo.h"
 #include "doc.h"
 #include <mupdf/fitz.h>
 #include <stdio.h>
@@ -143,7 +144,7 @@ intptr_t doc_marca(Doc *d, int n) {
 
 int doc_desde_marca(Doc *d, intptr_t m) {
     int r = 0;
-    if (!d->reflujo) return (int)m < d->npag ? (int)m : 0;
+    if (!d->reflujo) return m >= 0 && m < d->npag ? (int)m : 0;
     fz_try(d->ctx) { r = fz_page_number_from_location(d->ctx, d->d, fz_lookup_bookmark(d->ctx, d->d, (fz_bookmark)m)); }
     fz_catch(d->ctx) { r = 0; }
     return r < 0 ? 0 : r;
@@ -151,7 +152,7 @@ int doc_desde_marca(Doc *d, intptr_t m) {
 
 static void aplanar(fz_context *c, fz_document *doc, fz_outline *o, int nivel, Indice **l, int *n, int *cap) {
     for (; o; o = o->next) {
-        if (*n == *cap) { *cap = *cap ? *cap * 2 : 64; *l = realloc(*l, *cap * sizeof **l); }
+        if (*n == *cap) { *cap = *cap ? *cap * 2 : 64; *l = XREALLOC(*l, *cap * sizeof **l); }
         int pag = 0;
         if (o->uri) {
             fz_try(c) { pag = fz_page_number_from_location(c, doc, fz_resolve_link(c, doc, o->uri, NULL, NULL)); }

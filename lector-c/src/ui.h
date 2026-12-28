@@ -2,6 +2,7 @@
 #ifndef UI_H
 #define UI_H
 #include "gfx.h"
+#include "memo.h"
 #include "estado.h"
 
 #define NAV_H 72            /* barra inferior: y 952..1024 */

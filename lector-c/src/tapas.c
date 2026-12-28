@@ -38,7 +38,7 @@ Tapa *tapa_get(const char *ruta) {
     int w, h;
     if (fscanf(f, "P5 %d %d 255", &w, &h) != 2 || w <= 0 || h <= 0 || w > 400 || h > 400 || fgetc(f) < 0) { fclose(f); return NULL; }
     Tapa *t = &cache[sig++ % NT]; free(t->d);
-    t->d = malloc((size_t)w * h); t->w = w; t->h = h; snprintf(t->ruta, sizeof t->ruta, "%s", ruta);
+    t->d = malloc((size_t)w * h); if (!t->d) { fclose(f); return NULL; } t->w = w; t->h = h; snprintf(t->ruta, sizeof t->ruta, "%s", ruta);
     if (fread(t->d, 1, (size_t)w * h, f) != (size_t)w * h) { free(t->d); t->d = NULL; fclose(f); return NULL; }
     fclose(f); return t;
 }
@@ -180,7 +180,7 @@ void tapas_fondo(const char **rutas, int n) {
     free(cola); cola = malloc(n * sizeof *cola); ncola = 0; icola = 0;
     if (!cola) return;
     for (int i = 0; i < n; i++) if ((cola[ncola] = strdup(rutas[i]))) ncola++;
-    if (!rb) rb = malloc(sizeof(Cab) + (size_t)TW * TH);
+    if (!rb) rb = malloc(sizeof(Cab) + (size_t)TW * TH);  /* si falla, rb queda nulo y no hay portadas */
     rtot = sizeof(Cab) + (size_t)TW * TH;
     if (rb) siguiente();
 }

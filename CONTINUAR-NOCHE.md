@@ -10,7 +10,7 @@ Reglas del usuario: decidir y proceder sin preguntar; **todo con Claude (ya no C
 - NO instalado a proposito: `lector-arranque` (C) en `/system` (necesita reinicio; reversa con `kernel/` y `revierte-arranque.sh`). Sin el, no hay vigilante de sesion.
 
 ## Pendiente
-1. Revision de Codex (items 6-10): limites de memoria/archivos en `leer.c`/`tapas.c`/`doc.c`, timeouts de WiFi, ahorro de CPU/WiFi, LUT de grises, `min_free_kbytes`/`read_ahead`, sueño de audio/.m4b, navegador con uid 61001 + xauth untrusted.
+1. Revision de Codex: HECHOS 6 (reservas de memoria y SHM comprobadas, `memo.h`), 7 (marcadores acotados), 8 (los timeouts de WiFi ya estaban acotados) y 10 (escrituras atomicas con fsync). NO hechos: 9 (LUT de grises/redibujos: sin medicion que lo justifique), ahorro de CPU/WiFi, `min_free_kbytes`/`read_ahead`, sueño de audio/.m4b, navegador con uid 61001 + xauth untrusted.
 2. Medir bateria en reposo y arranque (solo estimaciones hasta ahora).
 3. Atajos `lector.sh/entrar.sh/red.sh/musica.sh` conservan el respaldo `tablet/respaldo/*-viejo.*` (red de seguridad del arranque); borrarlos solo si se quiere prescindir de el.
 4. Usuario: carta GPL a Lenovo (version `TB-7305F_S100093_221227_ROW`), decidir `lector-arranque` en `/system`, cambiar clave de `emax` si quiere.

@@ -45,17 +45,26 @@ static void ventana_iniciar(void) {
     usa_shm = XShmQueryExtension(dpy);
     if (usa_shm) {
         img = XShmCreateImage(dpy, v, prof, ZPixmap, NULL, &shm, AN, AL);
-        shm.shmid = shmget(IPC_PRIVATE, (size_t)img->bytes_per_line * AL, IPC_CREAT | 0600);
-        if (shm.shmid < 0) usa_shm = 0;
+        if (!img) usa_shm = 0;
         else {
-            shm.shmaddr = img->data = shmat(shm.shmid, NULL, 0); shm.readOnly = False;
-            if (img->bits_per_pixel != 32 || !XShmAttach(dpy, &shm)) usa_shm = 0;
-            XSync(dpy, False); shmctl(shm.shmid, IPC_RMID, NULL);
+            shm.shmid = shmget(IPC_PRIVATE, (size_t)img->bytes_per_line * AL, IPC_CREAT | 0600);
+            if (shm.shmid < 0) { XDestroyImage(img); img = NULL; usa_shm = 0; }
+            else {
+                void *m = shmat(shm.shmid, NULL, 0);
+                if (m == (void *)-1) { shmctl(shm.shmid, IPC_RMID, NULL); XDestroyImage(img); img = NULL; usa_shm = 0; }
+                else {
+                    shm.shmaddr = img->data = m; shm.readOnly = False;
+                    if (img->bits_per_pixel != 32 || !XShmAttach(dpy, &shm)) { usa_shm = 0; shmdt(m); img->data = NULL; XDestroyImage(img); img = NULL; }
+                    else XSync(dpy, False);
+                    shmctl(shm.shmid, IPC_RMID, NULL);
+                }
+            }
         }
     }
     if (!usa_shm) {
         img = XCreateImage(dpy, v, prof, ZPixmap, 0, NULL, AN, AL, 32, 0);
-        img->data = malloc((size_t)img->bytes_per_line * AL);
+        if (!img) { fprintf(stderr, "sin imagen X\n"); exit(1); }
+        img->data = XMALLOC((size_t)img->bytes_per_line * AL);
     }
     if (img->bits_per_pixel != 32) { fprintf(stderr, "se esperaban 32 bpp\n"); exit(1); }
     XMapRaised(dpy, win);

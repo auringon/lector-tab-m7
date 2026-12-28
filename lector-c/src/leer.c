@@ -14,6 +14,7 @@
 #endif
 #include <limits.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -46,7 +47,7 @@ static void marc_cargar(void) {
     while (fgets(l, sizeof l, a) && nmk < MAXM) {
         char *t = strchr(l, '\t'); if (!t) continue; *t = 0;
         if (strcmp(l, ruta)) continue;
-        mk[nmk] = (intptr_t)atol(t + 1); mkpag[nmk] = hay_pdf ? (int)mk[nmk] : doc_desde_marca(doc, mk[nmk]); nmk++;
+        mk[nmk] = (intptr_t)atol(t + 1); mkpag[nmk] = doc_desde_marca(doc, mk[nmk]); nmk++;
     }
     fclose(a);
 }
@@ -56,7 +57,8 @@ static void marc_guardar(void) {
     FILE *a = fopen(f, "r");
     if (a) { while (fgets(l, sizeof l, a)) { char c[800]; snprintf(c, sizeof c, "%s", l); char *t = strchr(c, '\t'); if (t) *t = 0; if (strcmp(c, ruta)) fputs(l, o); } fclose(a); }
     for (int i = 0; i < nmk; i++) fprintf(o, "%s\t%ld\n", ruta, (long)mk[i]);
-    fclose(o); rename(tmp, f);
+    int ok = !ferror(o) && !fflush(o) && !fsync(fileno(o)); if (fclose(o)) ok = 0;
+    if (!ok || rename(tmp, f)) unlink(tmp); /* con el disco lleno no se pisan los marcadores buenos */
 }
 static int marc_en(int p) { for (int i = 0; i < nmk; i++) if (mkpag[i] == p) return i; return -1; }
 static void marc_alternar(void) {
@@ -103,7 +105,7 @@ void abrir_libro(const char *r0) {
     doc = d; em = e; npag = doc_paginas(d); hay_pdf = !doc_reflujo(d);
     snprintf(ruta, sizeof ruta, "%s", r);
     snprintf(titulo, sizeof titulo, "%s", doc_titulo(d)[0] ? doc_titulo(d) : strrchr(r, '/') ? strrchr(r, '/') + 1 : r);
-    if (!pbuf) pbuf = malloc((size_t)PW * PH);
+    if (!pbuf) pbuf = XMALLOC((size_t)PW * PH);
     int p = 0;
     if (g) {
         if (g->importado) p = (int)(g->pct * (npag > 1 ? npag - 1 : 0) + .5);

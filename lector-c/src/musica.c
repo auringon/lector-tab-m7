@@ -66,7 +66,7 @@ static void rec(const char *dir, const char *rel) {
         char r[700]; snprintf(r, sizeof r, "%s/%s", dir, e->d_name); struct stat st; if (stat(r, &st)) continue;
         if (S_ISDIR(st.st_mode)) { char rr[300]; snprintf(rr, sizeof rr, "%s%s%s", rel, *rel ? "/" : "", e->d_name); rec(r, rr); }
         else if (es_audio(e->d_name)) {
-            if (np == cap) { cap = cap ? cap * 2 : 64; pistas = realloc(pistas, cap * sizeof *pistas); }
+            if (np == cap) { cap = cap ? cap * 2 : 64; pistas = XREALLOC(pistas, cap * sizeof *pistas); }
             Pista *p = &pistas[np++]; memset(p, 0, sizeof *p); snprintf(p->ruta, sizeof p->ruta, "%s", r);
             snprintf(p->nombre, sizeof p->nombre, "%s", e->d_name); char *x = strrchr(p->nombre, '.'); if (x) *x = 0;
             snprintf(p->carpeta, sizeof p->carpeta, "%s", rel);

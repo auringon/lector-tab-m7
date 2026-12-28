@@ -1,3 +1,4 @@
+#include "memo.h"
 #include "gfx.h"
 #include <ft2build.h>
 #include FT_FREETYPE_H
@@ -32,7 +33,7 @@ void g_marcar(int y0, int y1) {
 }
 
 Fuente *g_fuente(const char *ruta, int px) {
-    Fuente *f = calloc(1, sizeof *f);
+    Fuente *f = XCALLOC(1, sizeof *f);
     if (FT_New_Face(ft, ruta, 0, &f->cara)) { fprintf(stderr, "sin fuente %s\n", ruta); free(f); return NULL; }
     FT_Set_Pixel_Sizes(f->cara, 0, px);
     f->px = px;
@@ -62,7 +63,7 @@ static Glifo *glifo(Fuente *f, u32 cp) {
     g->w = s->bitmap.width; g->h = s->bitmap.rows; g->izq = s->bitmap_left; g->arriba = s->bitmap_top;
     g->av = (int)s->advance.x; /* en 1/64 de pixel */
     if (g->w && g->h) {
-        g->bm = malloc((size_t)g->w * g->h);
+        g->bm = XMALLOC((size_t)g->w * g->h);
         for (int y = 0; y < g->h; y++) memcpy(g->bm + y * g->w, s->bitmap.buffer + y * s->bitmap.pitch, g->w);
     }
     return g;

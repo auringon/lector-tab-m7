@@ -13,7 +13,7 @@ cp $N/escritorio/aplicaciones/leer.desktop $H/.local/share/applications/; cp $N/
 cp -r $N/escritorio/icewm/* $H/.icewm/
 cp $N/escritorio/gtk-3.0/* $H/.config/gtk-3.0/; cp $N/escritorio/pcmanfm/pcmanfm.conf $H/.config/pcmanfm/default/; cp $N/escritorio/libfm/* $H/.config/libfm/
 cp -r $N/tableta.koplugin $N/simpleui.koplugin alpine/opt/koreader/lib/koreader/plugins/
-mkdir -p alpine/usr/share/fonts/inter; cp $N/simpleui.koplugin/fonts/inter/Inter_18pt-Regular.ttf $N/simpleui.koplugin/fonts/inter/Inter_18pt-Bold.ttf alpine/opt/koreader/lib/koreader/fonts/nerdfonts/symbols.ttf alpine/usr/share/fonts/inter/; sh entrar.sh fc-cache # misma letra e iconos en todas las pantallas
+mkdir -p alpine/usr/share/fonts/inter; cp $N/simpleui.koplugin/fonts/inter/Inter_18pt-Regular.ttf $N/simpleui.koplugin/fonts/inter/Inter_18pt-Bold.ttf alpine/opt/koreader/lib/koreader/fonts/nerdfonts/symbols.ttf alpine/usr/share/fonts/inter/; chmod 755 alpine/usr/share/fonts/inter; chmod 644 alpine/usr/share/fonts/inter/*; sh entrar.sh fc-cache # misma letra e iconos en todas las pantallas
 mkdir -p $H/.config/koreader/patches; cp $N/patches/2-libros.lua $H/.config/koreader/patches/
 [ -e alpine/dev/mtk_disp_mgr ] || mknod -m 600 alpine/dev/mtk_disp_mgr c 235 0
 # Binarios compilados en la PC (pc/compilar-arm.sh) y copiados a $N/bin por pc/desplegar.sh: aqui NO se invoca gcc.

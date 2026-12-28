@@ -137,7 +137,7 @@ static int jval(const char *l, const char *clave, char *out, size_t n) {
       if (*p == '\\' && p[1]) {
         p++;
         if (*p == 'n') out[i++] = '\n'; else if (*p == 't') out[i++] = '\t';
-        else if (*p == 'u') { p += 4; out[i++] = '?'; } else out[i++] = *p;
+        else if (*p == 'u') { for (int j = 0; j < 4 && p[1]; j++) p++; out[i++] = '?'; } else out[i++] = *p;
       } else out[i++] = *p;
     }
   } else

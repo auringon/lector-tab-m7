@@ -15,7 +15,7 @@
 typedef struct { char ruta[700], titulo[160], autor[100], ext[8]; int estado; double pct; } Libro; /* estado: 0 sin leer, 1 leyendo, 2 terminado */
 static Libro *libs; static int nlibs, caplibs;
 static int *vista, nvista;           /* indices filtrados */
-static int modo_lista, filtro;
+static int modo_lista, filtro, cuentas[3];
 static char consulta[80];
 static Despl d_bib, d_hist;
 int audio_historial(char *ruta, int n, char *titulo, int nt, double *frac, int i);
@@ -47,23 +47,26 @@ static void recorrer(const char *dir, int nivel) {
     while ((e = readdir(d))) {
         if (e->d_name[0] == '.') continue;
         if (nivel == 0 && (!strcmp(e->d_name, "Musica") || !strcmp(e->d_name, "Audiolibros"))) continue;
-        char r[700]; snprintf(r, sizeof r, "%s/%s", dir, e->d_name);
+        char r[700]; if (snprintf(r, sizeof r, "%s/%s", dir, e->d_name) >= (int)sizeof r) continue;
         struct stat st; if (stat(r, &st)) continue;
         if (S_ISDIR(st.st_mode)) { recorrer(r, nivel + 1); continue; }
-        if (!es_libro(e->d_name)) continue;
+        if (!S_ISREG(st.st_mode) || !es_libro(e->d_name)) continue;
+        char rp[PATH_MAX]; const char *ruta = realpath(r, rp) ? rp : r;
+        if (strlen(ruta) >= sizeof libs[0].ruta) continue;
         if (nlibs == caplibs) { caplibs = caplibs ? caplibs * 2 : 64; libs = XREALLOC(libs, caplibs * sizeof *libs); }
         Libro *l = &libs[nlibs++]; memset(l, 0, sizeof *l);
-        { char rp[PATH_MAX]; snprintf(l->ruta, sizeof l->ruta, "%s", realpath(r, rp) ? rp : r); }
+        strcpy(l->ruta, ruta);
         ui_titulo_libro(l->ruta, l->titulo, sizeof l->titulo);
         snprintf(l->autor, sizeof l->autor, "%s", ui_autor_libro(l->ruta));
         const char *x = strrchr(e->d_name, '.'); snprintf(l->ext, sizeof l->ext, "%s", x ? x + 1 : "");
         for (char *c = l->ext; *c; c++) *c = toupper((unsigned char)*c);
         Reg *g = est_buscar(l->ruta);
         if (g) { l->pct = pct_de(g); l->estado = l->pct >= 0.98 ? 2 : 1; }
+        cuentas[l->estado]++;
     }
     closedir(d);
 }
-static int cuenta(int estado) { int n = 0; for (int i = 0; i < nlibs; i++) if (estado < 0 || libs[i].estado == estado) n++; return n; }
+static int cuenta(int estado) { return estado < 0 ? nlibs : cuentas[estado]; }
 static void filtrar(void) {
     free(vista); vista = XMALLOC((nlibs + 1) * sizeof *vista); nvista = 0;
     for (int i = 0; i < nlibs; i++) {
@@ -76,8 +79,8 @@ static void filtrar(void) {
     d_bib.off = 0;
 }
 static void escanear(void) {
-    nlibs = 0; recorrer(LIBROS, 0);
-    qsort(libs, nlibs, sizeof *libs, cmp_libro);
+    nlibs = 0; memset(cuentas, 0, sizeof cuentas); recorrer(LIBROS, 0);
+    if (nlibs > 1) qsort(libs, nlibs, sizeof *libs, cmp_libro);
     filtrar();
     const char **rs = XMALLOC((nlibs + 1) * sizeof *rs); int n = 0;
     for (int i = 0; i < nlibs; i++) rs[n++] = libs[i].ruta;
@@ -106,9 +109,11 @@ static void bib_dibujar(void) {
     int pitch = modo_lista ? 96 : 334, cols = modo_lista ? 1 : 3;
     int filas = (nvista + cols - 1) / cols;
     d_bib.visible = vis; d_bib.contenido = filas * pitch + (modo_lista ? 0 : 0); despl_limitar(&d_bib);
-    for (int k = 0; k < nvista; k++) {
+    int primera = d_bib.off / pitch;
+    for (int k = (primera > 0 ? primera - 1 : 0) * cols; k < nvista; k++) {
         Libro *l = &libs[vista[k]]; int fila = k / cols, col = k % cols;
-        int y = y0 + fila * pitch - d_bib.off; if (y + pitch < y0 - 16 || y > NAV_Y) continue;
+        int y = y0 + fila * pitch - d_bib.off; if (y > NAV_Y) break;
+        if (y + pitch < y0 - 16) continue;
         if (!modo_lista) {
             int x = 24 + col * 192;
             ui_portada(x, y, 168, 252, 8, l->ruta, l->titulo, l->autor, vista[k]);
@@ -170,17 +175,19 @@ static const char *GRUPOS[4] = { "Hoy", "Ayer", "Esta semana", "Antes" };
 static const char *DSEM[7] = { "domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado" };
 static void armar_historial(void) {
     free(filas); filas = XCALLOC(nhist + 64, sizeof *filas); nfilas = 0;
-    time_t ahora = time(NULL); struct tm hoy = *localtime(&ahora); hoy.tm_hour = hoy.tm_min = hoy.tm_sec = 0; time_t t0 = mktime(&hoy);
+    time_t ahora = time(NULL), t0 = ahora; struct tm *local = localtime(&ahora);
+    if (local) { struct tm hoy = *local; hoy.tm_hour = hoy.tm_min = hoy.tm_sec = 0; t0 = mktime(&hoy); }
     for (int i = 0; i < nhist && hfiltro != 2; i++) {
         Reg *r = &hist[i]; Fila *f = &filas[nfilas++];
         snprintf(f->ruta, sizeof f->ruta, "%s", r->ruta); ui_titulo_libro(r->ruta, f->titulo, sizeof f->titulo);
         f->pct = pct_de(r); f->t = r->t;
-        long d = (long)(ahora - r->t); char cuando[40];
-        time_t rt = r->t; struct tm m = *localtime(&rt);
-        if (r->t >= t0) { if (d < 3600) snprintf(cuando, sizeof cuando, "hace %ld min", d / 60 + 1); else snprintf(cuando, sizeof cuando, "hace %ld h", d / 3600); f->grupo = 0; }
-        else if (r->t >= t0 - 86400) { snprintf(cuando, sizeof cuando, "ayer %02d:%02d", m.tm_hour, m.tm_min); f->grupo = 1; }
-        else if (r->t >= t0 - 6 * 86400) { snprintf(cuando, sizeof cuando, "%s", DSEM[m.tm_wday]); f->grupo = 2; }
-        else { snprintf(cuando, sizeof cuando, "%d/%d", m.tm_mday, m.tm_mon + 1); f->grupo = 3; }
+        char cuando[40];
+        time_t rt = r->t; struct tm *m = localtime(&rt);
+        if (!m) { snprintf(cuando, sizeof cuando, "—"); f->grupo = 3; }
+        else if (r->t >= t0) { long d = r->t > ahora ? 0 : (long)difftime(ahora, rt); if (d < 3600) snprintf(cuando, sizeof cuando, "hace %ld min", d / 60 + 1); else snprintf(cuando, sizeof cuando, "hace %ld h", d / 3600); f->grupo = 0; }
+        else if (r->t >= t0 - 86400) { snprintf(cuando, sizeof cuando, "ayer %02d:%02d", m->tm_hour, m->tm_min); f->grupo = 1; }
+        else if (r->t >= t0 - 6 * 86400) { snprintf(cuando, sizeof cuando, "%s", DSEM[m->tm_wday]); f->grupo = 2; }
+        else { snprintf(cuando, sizeof cuando, "%d/%d", m->tm_mday, m->tm_mon + 1); f->grupo = 3; }
         int pg = r->importado ? (int)(r->pct * (r->total > 1 ? r->total - 1 : 0)) + 1 : r->pagina + 1;
         if (f->pct >= 0.98) snprintf(f->detalle, sizeof f->detalle, "Terminado · %s", cuando);
         else if (r->total > 0) snprintf(f->detalle, sizeof f->detalle, "Pág. %d de %d · %s", pg, r->total, cuando);
@@ -189,6 +196,7 @@ static void armar_historial(void) {
     for (int i = 0; hfiltro != 1; i++) {
         double fr; Fila *f = &filas[nfilas];
         if (nfilas >= nhist + 64 || !audio_historial(f->ruta, sizeof f->ruta, f->titulo, sizeof f->titulo, &fr, i)) break;
+        fr = !(fr >= 0) ? 0 : fr > 1 ? 1 : fr;
         f->pct = fr; f->audio = 1; f->grupo = 4; snprintf(f->detalle, sizeof f->detalle, "Audio · %d %%", (int)(fr * 100 + .5)); nfilas++;
     }
 }

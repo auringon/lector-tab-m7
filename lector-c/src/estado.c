@@ -35,6 +35,8 @@ void est_guardar_hist(void) { escribir_atomico("historial.tsv", w_hist); }
 void est_guardar_aj(void) { escribir_atomico("ajustes.txt", w_aj); }
 
 /* Primera vez: toma de KOReader la lista de libros y cuanto llevaba leido de cada uno (solo lectura). */
+static double limitar_pct(double p) { return !(p >= 0) ? 0 : p > 1 ? 1 : p; }
+
 static void importar_koreader(void) {
     FILE *f = fopen("/root/.config/koreader/history.lua", "r"); if (!f) return;
     char l[1400]; long t = 0;
@@ -51,13 +53,13 @@ static void importar_koreader(void) {
         snprintf(meta, sizeof meta, "/root/.config/koreader/docsettings%.*s.sdr/metadata%s.lua",
                  pt ? (int)(pt - p) : (int)strlen(p), p, pt ? pt : "");
         FILE *m = fopen(meta, "r");
-        if (m) { char s[600]; while (fgets(s, sizeof s, m)) { double d; if (sscanf(s, " [\"percent_finished\"] = %lf", &d) == 1) r->pct = d; } fclose(m); }
+        if (m) { char s[600]; while (fgets(s, sizeof s, m)) { double d; if (sscanf(s, " [\"percent_finished\"] = %lf", &d) == 1) r->pct = limitar_pct(d); } fclose(m); }
     }
     fclose(f);
 }
 
 int est_noche(void) {
-    if (aj.oscuro == 2) { time_t t = time(NULL); struct tm *m = localtime(&t); return m->tm_hour >= 20 || m->tm_hour < 7; }
+    if (aj.oscuro == 2) { time_t t = time(NULL); struct tm *m = localtime(&t); return m && (m->tm_hour >= 20 || m->tm_hour < 7); }
     return aj.oscuro == 1;
 }
 void est_cargar(void) {
@@ -71,7 +73,7 @@ void est_cargar(void) {
     if (f) { char l[100]; int v; while (fgets(l, sizeof l, f)) {
         if (sscanf(l, "em=%d", &v) == 1 && v >= 17 && v <= 33) aj.em = v;
         if (sscanf(l, "letra=%d", &v) == 1 && v >= 0 && v <= 2) aj.letra = v;
-        if (sscanf(l, "oscuro=%d", &v) == 1) aj.oscuro = v;
+        if (sscanf(l, "oscuro=%d", &v) == 1 && v >= 0 && v <= 2) aj.oscuro = v;
         if (sscanf(l, "margen=%d", &v) == 1 && v >= 0 && v <= 80) aj.margen = v; } fclose(f); }
     aj.brillo = est_leer_brillo();
     ruta_de(b, sizeof b, "historial.tsv");
@@ -82,8 +84,12 @@ void est_cargar(void) {
         Reg *r = &hist[nhist]; memset(r, 0, sizeof *r);
         char *tab = strchr(l, '\t'); if (!tab) continue; *tab = 0;
         snprintf(r->ruta, sizeof r->ruta, "%s", l);
-        if (sscanf(tab + 1, "%ld\t%d\t%d\t%d\t%ld\t%lf\t%d", &r->t, &r->pagina, &r->total, &r->em, &r->marca, &r->pct, &r->importado) >= 6)
+        if (sscanf(tab + 1, "%ld\t%d\t%d\t%d\t%ld\t%lf\t%d", &r->t, &r->pagina, &r->total, &r->em, &r->marca, &r->pct, &r->importado) >= 6) {
+            r->pct = limitar_pct(r->pct);
+            if (r->total <= 0 || r->pagina < 0) r->pagina = 0;
+            else if (r->pagina >= r->total) r->pagina = r->total - 1;
             nhist++;
+        }
     }
     fclose(f);
 }

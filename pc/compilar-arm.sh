@@ -43,8 +43,9 @@ chmod 755 "$B/en.sh"
 en() { "$B/en.sh" "$@"; }
 if [ "$(cat "$B/.paquetes" 2>/dev/null)" != "$PAQ" ] || [ "${ACTUALIZAR:-0}" = 1 ]; then
   echo "== apk: instalando paquetes de compilacion en el rootfs"
-  en sh -c 'apk update -q && apk add --no-cache '"$PAQ"' 2>&1 | grep -v "trigger\|execve" | tail -3' || true
-  [ "${ACTUALIZAR:-0}" = 1 ] && en sh -c 'apk upgrade --no-cache 2>&1 | tail -3'
+  en apk update -q
+  en apk add --no-cache $PAQ
+  [ "${ACTUALIZAR:-0}" = 1 ] && en apk upgrade --no-cache
   en gcc --version > /dev/null || exit 1
   printf '%s' "$PAQ" > "$B/.paquetes"
 fi
@@ -54,7 +55,7 @@ cd "$RAIZ"
 FUENTES="tablet/botones.c tablet/papel.c tablet/tableta.c tablet/tableta.h $(ls tablet/t_*.c) tablet/arranque/dependencias.c tablet/arranque/lector-arranque.c pc/compilar-arm.sh"
 LECTOR=""; [ -d lector-c/src ] && LECTOR=$(ls lector-c/src/*.c lector-c/src/*.h 2>/dev/null | grep -v prueba || true)
 HASH=$(cat $FUENTES $LECTOR | sha256sum | cut -d' ' -f1)
-if [ "${FORZAR:-0}" != 1 ] && [ -f "$OUT/MANIFIESTO" ] && grep -q "^fuentes-sha256: $HASH\$" "$OUT/MANIFIESTO" && [ -f "$OUT/SHA256SUMS" ] && (cd "$OUT" && sha256sum -c SHA256SUMS >/dev/null 2>&1); then
+if [ "${ACTUALIZAR:-0}" != 1 ] && [ "${FORZAR:-0}" != 1 ] && [ -f "$OUT/MANIFIESTO" ] && grep -q "^fuentes-sha256: $HASH\$" "$OUT/MANIFIESTO" && [ -f "$OUT/SHA256SUMS" ] && (cd "$OUT" && sha256sum -c SHA256SUMS >/dev/null 2>&1); then
   echo "build-arm al dia (fuentes $HASH); nada que compilar"; exit 0
 fi
 
@@ -83,7 +84,7 @@ if ls lc/*.c >/dev/null 2>&1; then
 fi
 wait
 for n in tableta lector-arranque botones papel dependencias lector-c; do
-  [ -e "st/$n.ok" ] && echo "OK $n" || { [ "$n" = lector-c ] && ! ls lc/*.c >/dev/null 2>&1 && continue; echo "FALLA $n"; cat "st/$n.log"; }
+  [ -e "st/$n.ok" ] && echo "OK $n" || { [ "$n" = lector-c ] && ! ls lc/*.c >/dev/null 2>&1 && continue; echo "FALLA $n"; cat "st/$n.log"; exit 1; }
 done
 echo "TIEMPO-TOTAL $(( $(date +%s)-t0 ))"
 apk info -v 2>/dev/null | grep -E '^(musl|gcc|binutils|freetype|mupdf-libs|linux-headers|libvterm)-[0-9]' | sort > out/.versiones
@@ -109,9 +110,9 @@ done
 mkdir -p "$OUT"
 COMMIT=$(git -C "$RAIZ" rev-parse --short HEAD 2>/dev/null || echo desconocido)
 SUCIO=$(git -C "$RAIZ" status --porcelain -- $FUENTES $LECTOR 2>/dev/null | wc -l)
-for f in $BIN; do cp "$T/out/$f" "$OUT/$f.nuevo" && chmod 755 "$OUT/$f.nuevo" && mv "$OUT/$f.nuevo" "$OUT/$f"; done
+for f in $BIN; do cp "$T/out/$f" "$OUT/$f.nuevo"; chmod 755 "$OUT/$f.nuevo"; mv "$OUT/$f.nuevo" "$OUT/$f"; done
 [ -f "$T/out/lector-c" ] || rm -f "$OUT/lector-c"
-( cd "$OUT" && sha256sum $(ls | grep -v -E '^(SHA256SUMS|MANIFIESTO)$') > SHA256SUMS )
+( cd "$OUT" && sha256sum $BIN > SHA256SUMS.nuevo && mv SHA256SUMS.nuevo SHA256SUMS )
 {
   echo "compilado: $(date '+%Y-%m-%d %H:%M:%S')"
   echo "commit: $COMMIT (archivos fuente con cambios sin commitear: $SUCIO)"
@@ -119,6 +120,6 @@ for f in $BIN; do cp "$T/out/$f" "$OUT/$f.nuevo" && chmod 755 "$OUT/$f.nuevo" &&
   echo "entorno: rootfs Alpine armv7 $(cat "$B/rootfs/etc/alpine-release") en bwrap + qemu-user, sin root"
   echo "tiempo-en-PC: $((S1-S0)) s (compilacion: $(grep TIEMPO-TOTAL "$T/log" | cut -d' ' -f2) s)"
   echo "paquetes:"; sed 's/^/  /' "$T/out/.versiones"
-  echo "binarios:"; ( cd "$OUT" && file $(ls | grep -v -E '^(SHA256SUMS|MANIFIESTO)$') | sed 's/^/  /' | cut -c1-150 )
+  echo "binarios:"; ( cd "$OUT" && file $BIN | sed 's/^/  /' | cut -c1-150 )
 } > "$OUT/MANIFIESTO"
 echo "listo: $OUT ($COMMIT, $((S1-S0)) s)"

@@ -12,10 +12,12 @@ cp "$BUILD_ARM"/tableta "$BUILD_ARM"/botones "$BUILD_ARM"/papel "$BUILD_ARM"/dep
 cp "$RAIZ"/tablet/red.sh "$RAIZ"/tablet/musica.sh "$RAIZ"/tablet/paquetes.sh "$T/n/"
 cp "$RAIZ"/lector-c/fuentes/*.ttf "$T/n/fuentes/"
 ( cd "$T/n" && sha256sum tableta botones papel dependencias lector-arranque lector-c > SHA256SUMS )
-tar -C "$T" -cf - n | TSSH 'rm -rf /root/n && tar -xf - -C /root'
-TSSH 'cd /root/n && sha256sum -c SHA256SUMS >/dev/null && chmod 755 * && \
+tar -C "$T/n" -cf "$T/carga.tar" .
+TSSH 'D=$(mktemp -d /root/despliegue.XXXXXX) || exit 1
+  trap "rm -rf -- \"\$D\"" EXIT
+  cd "$D" && tar -xf - && sha256sum -c SHA256SUMS >/dev/null && chmod 755 * && \
   for b in tableta botones papel dependencias lector-arranque; do cp $b /root/$b.new && mv /root/$b.new /root/$b || exit 1; done && \
   mkdir -p /root/lector-c && cp lector-c /root/lector-c/lector-c.new && mv /root/lector-c/lector-c.new /root/lector-c/lector-c && \
   cp red.sh musica.sh paquetes.sh /root/ && chmod 755 /root/*.sh && \
-  mkdir -p /usr/share/fonts/inter && cp fuentes/*.ttf /usr/share/fonts/inter/ && rm -rf /root/n && \
-  echo reiniciar > /run/tableta/pedido && echo "instalado; reinicio limpio en curso"'
+  mkdir -p /usr/share/fonts/inter && cp fuentes/*.ttf /usr/share/fonts/inter/ && \
+  echo reiniciar > /run/tableta/pedido && echo "instalado; reinicio limpio en curso"' < "$T/carga.tar"

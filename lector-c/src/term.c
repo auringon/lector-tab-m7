@@ -17,6 +17,7 @@ Pantalla P_term;
 #if defined(SOLO_FB) || defined(HAVE_VTERM)
 #include <vterm.h>
 #include <pty.h>
+#include <dirent.h>
 #include <grp.h>
 #include <sys/prctl.h>
 #include <termios.h>
@@ -49,7 +50,11 @@ static const VTermScreenCallbacks CB = { .settermprop = prop, .sb_pushline = sb_
 
 static void liberar(void) {
     if (master >= 0) { close(master); master = -1; }
-    if (hijo > 0) { kill(-hijo, SIGHUP); kill(hijo, SIGKILL); waitpid(hijo, NULL, 0); hijo = 0; }
+    if (hijo > 0) {
+        kill(-hijo, SIGHUP); kill(hijo, SIGKILL);
+        while (waitpid(hijo, NULL, 0) < 0 && errno == EINTR) {}
+        hijo = 0;
+    }
     if (vt) { vterm_free(vt); vt = NULL; }
     free(sb); sb = NULL; sb_n = sb_ini = 0;
     ui_fd_extra = -1; ui_extra_leer = NULL;
@@ -58,15 +63,32 @@ static void cerrar(void) { liberar(); ir(previa ? previa : &P_inicio); }
 
 static void leer_pty(void) {
     char b[4096]; ssize_t n; int hubo = 0;
-    while (master >= 0 && (n = read(master, b, sizeof b)) > 0) { vterm_input_write(vt, b, (size_t)n); hubo = 1; }
+    for (int i = 0; i < 16 && master >= 0 && (n = read(master, b, sizeof b)) > 0; i++) { vterm_input_write(vt, b, (size_t)n); hubo = 1; }
     if (master >= 0 && (n == 0 || (n < 0 && errno != EAGAIN && errno != EINTR))) { cerrar(); return; }
     if (hubo) { if (off_sb) off_sb = 0; redibujar(); }
 }
 
+static int cerrar_heredados(void) {
+    DIR *d = opendir("/proc/self/fd");
+    if (!d) return -1;
+    struct dirent *e;
+    while (errno = 0, (e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        int fd = atoi(e->d_name);
+        if (fd > 2 && fd != dirfd(d) && close(fd) < 0) break;
+    }
+    int fallo = errno;
+    return closedir(d) < 0 || fallo ? -1 : 0;
+}
+
 static void arrancar(const char *cmd, const char *dir, int sinpriv) {
     liberar();
-    vt = vterm_new(TROWS, TCOLS); vterm_set_utf8(vt, 1); vterm_output_set_callback(vt, salida, NULL);
-    vs = vterm_obtain_screen(vt); vterm_screen_enable_altscreen(vs, 1);
+    vt = vterm_new(TROWS, TCOLS);
+    if (!vt) goto fallo;
+    vterm_set_utf8(vt, 1); vterm_output_set_callback(vt, salida, NULL);
+    vs = vterm_obtain_screen(vt);
+    if (!vs) goto fallo;
+    vterm_screen_enable_altscreen(vs, 1);
     sb = calloc((size_t)SBMAX * TCOLS, sizeof *sb);
     VTermColor fg, bg; vterm_color_rgb(&fg, COL_TEXTO >> 16, COL_TEXTO >> 8 & 255, COL_TEXTO & 255); vterm_color_rgb(&bg, COL_FONDO >> 16, COL_FONDO >> 8 & 255, COL_FONDO & 255);
     vterm_state_set_default_colors(vterm_obtain_state(vt), &fg, &bg);
@@ -78,23 +100,28 @@ static void arrancar(const char *cmd, const char *dir, int sinpriv) {
     struct winsize ws = { TROWS, TCOLS, 0, 0 };
     hijo = forkpty(&master, NULL, NULL, &ws);
     if (hijo == 0) {
-        for (int i = 3; i < 1024; i++) close(i);
+        if (cerrar_heredados()) _exit(126);
         signal(SIGPIPE, SIG_DFL); signal(SIGTERM, SIG_DFL); signal(SIGINT, SIG_DFL);
         setenv("TERM", "xterm-256color", 1); setenv("LANG", "C.UTF-8", 1); setenv("HOME", "/root", 1);
         if (sinpriv) { /* internet: usuario "navegador" sin privilegios (uid 1001); el grupo aid_inet (3003) es lo que Android exige para tener red */
             gid_t gs[1] = { 3003 };
             if (setgroups(1, gs) || setgid(1001) || setuid(1001) || getuid() != 1001 || geteuid() != 1001 || setuid(0) == 0) _exit(126);
-            prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
-            setenv("HOME", "/home/navegador", 1); dir = "/home/navegador";
+            if (prctl(PR_SET_NO_NEW_PRIVS, 1L, 0L, 0L, 0L) || setenv("HOME", "/home/navegador", 1)) _exit(126);
+            dir = "/home/navegador";
         }
-        if (chdir(dir && *dir ? dir : "/root")) { int r = chdir("/"); (void)r; }
+        if (chdir(dir && *dir ? dir : "/root") && chdir("/")) _exit(126);
         if (cmd) execl("/bin/sh", "sh", "-c", cmd, (char *)NULL); else execl("/bin/sh", "sh", "-l", (char *)NULL);
         _exit(127);
     }
-    if (hijo < 0) { liberar(); ui_mensaje("No se pudo abrir la terminal"); return; }
-    fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
+    if (hijo < 0) goto fallo;
+    int flags = fcntl(master, F_GETFL);
+    if (flags < 0 || fcntl(master, F_SETFL, flags | O_NONBLOCK) < 0 ||
+        fcntl(master, F_SETFD, FD_CLOEXEC) < 0) goto fallo;
     ui_fd_extra = master; ui_extra_leer = leer_pty;
     ctrl = mayus = pagina = off_sb = 0; cursor_vis = 1;
+    return;
+fallo:
+    liberar(); ui_mensaje("No se pudo abrir la terminal");
 }
 /* cmd NULL = shell; dir = carpeta inicial (NULL = /root) */
 static void abrir_con(const char *cmd, const char *dir, int sinpriv) {

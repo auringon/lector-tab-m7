@@ -39,13 +39,18 @@ Fuente *g_fuente(const char *ruta, int px) {
     f->px = px;
     return f;
 }
-typedef struct { Fuente *f[24]; int px[24], n; } Tabla;
+typedef struct Tabla { Fuente *f[24]; int px[24], n; struct Tabla *otra; } Tabla;
 static Fuente *buscar(const char *archivo, const char *dir2, int px, Tabla *t) {
-    for (int i = 0; i < t->n; i++) if (t->px[i] == px) return t->f[i];
+    for (;;) {
+        for (int i = 0; i < t->n; i++) if (t->px[i] == px) return t->f[i];
+        if (t->n < 24) break;
+        if (!t->otra) t->otra = XCALLOC(1, sizeof *t);
+        t = t->otra;
+    }
     char r[400]; snprintf(r, sizeof r, "%s/%s", dirf, archivo);
     Fuente *f = g_fuente(r, px);
     if (!f && dir2) { snprintf(r, sizeof r, "%s/%s", dir2, archivo); f = g_fuente(r, px); }
-    if (f && t->n < 24) { t->f[t->n] = f; t->px[t->n++] = px; }
+    if (f) { t->f[t->n] = f; t->px[t->n++] = px; }
     return f;
 }
 Fuente *g_inter(int px, int neg) { static Tabla t[2]; return buscar(neg ? "Inter_18pt-Bold.ttf" : "Inter_18pt-Regular.ttf", NULL, px, &t[!!neg]); }
@@ -78,7 +83,7 @@ static u32 utf8(const char **p) {
     for (int i = 1; i <= n; i++) { if ((s[i] & 0xc0) != 0x80) { *p += i; return '?'; } c = (c << 6) | (s[i] & 0x3f); }
     *p += n + 1; return c;
 }
-int g_ancho(Fuente *f, const char *s) { int w = 0; while (*s) w += glifo(f, utf8(&s))->av; return (w + 32) >> 6; }
+int g_ancho(Fuente *f, const char *s) { int w = 0; if (!f) return 0; while (*s) w += glifo(f, utf8(&s))->av; return (w + 32) >> 6; }
 
 u32 g_mezcla(u32 a, u32 b, int t) {
     int r = (((a >> 16) & 255) * (255 - t) + ((b >> 16) & 255) * t + 127) / 255;
@@ -101,10 +106,11 @@ static void dibujar_texto(Fuente *f, int x, int base, const char *s, u32 c) {
     }
 }
 void g_caja(Fuente *f, int x, int y, int w, int h, int al, const char *s, u32 c) {
+    if (!f) return;
     char b[520]; int tw = g_ancho(f, s);
     if (tw > w) {
         int n = 0, pw = 0, pu = g_ancho(f, "…"); const char *p = s;
-        while (*p) { const char *q = p; u32 cp = utf8(&q); int av = glifo(f, cp)->av; if (((pw + av + 32) >> 6) + g_ancho(f, "…") > w || n + (int)(q - p) > 500) break; memcpy(b + n, p, q - p); n += (int)(q - p); pw += av; p = q; }
+        while (*p) { const char *q = p; u32 cp = utf8(&q); int av = glifo(f, cp)->av; if (((pw + av + 32) >> 6) + pu > w || n + (int)(q - p) > 500) break; memcpy(b + n, p, q - p); n += (int)(q - p); pw += av; p = q; }
         memcpy(b + n, "…", 4); s = b; tw = ((pw + 32) >> 6) + (pu);
     }
     int bx = al == 1 ? x + (w - tw) / 2 : al == 2 ? x + w - tw : x;
@@ -115,13 +121,14 @@ void g_caja(Fuente *f, int x, int y, int w, int h, int al, const char *s, u32 c)
 void g_celda(Fuente *f, int x, int y, int cw, int ch, u32 cp, u32 fg, u32 bg, int subr) {
     g_marcar(y, y + ch);
     if (bg != 0xff000000u) g_rect(x, y, cw, ch, bg);
-    if (cp > ' ') {
+    if (f && cp > ' ') {
         Glifo *g = glifo(f, cp); int base = y + ch * 3 / 4;
         for (int j = 0; j < g->h; j++) for (int i = 0; i < g->w; i++) pon(x + g->izq + i, base - g->arriba + j, fg, g->bm[j * g->w + i]);
     }
     if (subr) g_rect(x, y + ch - 3, cw, 1, fg);
 }
 static int parrafo(Fuente *f, int x, int y, int w, int paso, int al, const char *s, u32 c, int max, int dibujar) {
+    if (!f) return 0;
     int lineas = 0;
     while (*s && lineas < max) {
         const char *p = s, *fin = s, *sig = s, *esp = NULL; int ancho = 0;
@@ -152,10 +159,11 @@ void g_icono(unsigned cp, int cx, int cy, int px, u32 col) {
 }
 
 void g_rect(int x, int y, int w, int h, u32 c) {
+    if (w <= 0 || h <= 0 || x >= AN || y >= AL) return;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x + w > AN) w = AN - x;
-    if (y + h > AL) h = AL - y;
+    if (w > AN - x) w = AN - x;
+    if (h > AL - y) h = AL - y;
     if (w <= 0 || h <= 0) return;
     g_marcar(y, y + h);
     for (int j = 0; j < h; j++) { u32 *d = &lienzo[(y + j) * AN + x]; for (int i = 0; i < w; i++) d[i] = c; }
@@ -186,10 +194,11 @@ void g_rr(int x, int y, int w, int h, int r, u32 c) { rr(x, y, w, h, r, c, 15); 
 void g_rr_arriba(int x, int y, int w, int h, int r, u32 c) { rr(x, y, w, h, r, c, 3); }
 void g_rr_borde(int x, int y, int w, int h, int r, u32 rel, u32 borde) { rr(x, y, w, h, r, borde, 15); rr(x + 1, y + 1, w - 2, h - 2, r > 1 ? r - 1 : 0, rel, 15); }
 void g_velo(int x, int y, int w, int h, int a) {
+    if (w <= 0 || h <= 0 || x >= AN || y >= AL) return;
     if (x < 0) { w += x; x = 0; }
     if (y < 0) { h += y; y = 0; }
-    if (x + w > AN) w = AN - x;
-    if (y + h > AL) h = AL - y;
+    if (w > AN - x) w = AN - x;
+    if (h > AL - y) h = AL - y;
     if (w <= 0 || h <= 0) return;
     g_marcar(y, y + h);
     for (int j = 0; j < h; j++) { u32 *d = &lienzo[(y + j) * AN + x]; for (int i = 0; i < w; i++) d[i] = g_mezcla(d[i], 0, a); }
@@ -197,6 +206,19 @@ void g_velo(int x, int y, int w, int h, int a) {
 
 void g_gris(const uint8_t *src, int sw, int sh, int ss, int dx, int dy, int dw, int dh, u32 papel, u32 tinta, int r) {
     if (dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0) return;
+    if (sw == dw && sh == dh && !r) {
+        if (dx <= -dw || dy <= -dh || dx >= AN || dy >= AL) return;
+        u32 tonos[256];
+        for (int v = 0; v < 256; v++) tonos[v] = g_mezcla(tinta, papel, v);
+        int x0 = dx < 0 ? -dx : 0, x1 = (int64_t)dx + dw > AN ? AN - dx : dw;
+        int y0 = dy < 0 ? -dy : 0, y1 = (int64_t)dy + dh > AL ? AL - dy : dh;
+        g_marcar(dy + y0, dy + y1);
+        for (int j = y0; j < y1; j++) {
+            int y = dy + j;
+            for (int i = x0; i < x1; i++) lienzo[y * AN + (dx + i)] = tonos[src[(size_t)j * ss + i]];
+        }
+        return;
+    }
     double e = fmin((double)dw / sw, (double)dh / sh);
     double ox = (sw - dw / e) / 2, oy = (sh - dh / e) / 2;
     g_marcar(dy, dy + dh);

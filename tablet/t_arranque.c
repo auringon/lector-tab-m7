@@ -87,11 +87,11 @@ static void endurecer_devs(const char *raiz) {
   }
 }
 
-static void montar_devs(const char *raiz) {
+static int montar_devs(const char *raiz) {
   char t[300], o[300];
   static const char *basicos[] = { "null", "zero", "full", "random", "urandom", "tty", "ptmx" };
   snprintf(t, sizeof t, "%s/dev", raiz);
-  mount("tmpfs", t, "tmpfs", 0, "mode=755");
+  if (mount("tmpfs", t, "tmpfs", 0, "mode=755")) return -1;
   static const char *subs[] = { "pts", "shm", "input", "snd" };
   for (int i = 0; i < 4; i++) { snprintf(t, sizeof t, "%s/dev/%s", raiz, subs[i]); mkdir(t, 0755); }
   snprintf(t, sizeof t, "%s/dev/pts", raiz);
@@ -112,30 +112,34 @@ static void montar_devs(const char *raiz) {
   nodos_de(raiz, "snd", "timer");
   snprintf(t, sizeof t, "%s/dev/fd", raiz);
   symlink("/proc/self/fd", t);
+  return 0;
 }
 
 /* deja listo el rootfs (idempotente). raiz: ALPINE o una raiz de prueba */
-static void preparar(const char *raiz) {
+static int preparar(const char *raiz) {
   char t[300];
   if (!es_montado(raiz)) {
-    mount(raiz, raiz, NULL, MS_BIND, NULL);
+    if (mount(raiz, raiz, NULL, MS_BIND, NULL)) return -1;
     /* nodev y noatime; sin MS_NOSUID: /data es nosuid y sin la bandera doas/su funcionan */
-    if (mount(NULL, raiz, NULL, MS_REMOUNT | MS_BIND | MS_NODEV | MS_NOATIME, NULL)) perror("remount nodev,noatime");
+    if (mount(NULL, raiz, NULL, MS_REMOUNT | MS_BIND | MS_NODEV | MS_NOATIME, NULL)) {
+      int err = errno; umount(raiz); errno = err; return -1;
+    }
   }
   snprintf(t, sizeof t, "%s/proc", raiz);
-  if (!es_montado(t)) mount("proc", t, "proc", 0, NULL);
+  if (!es_montado(t) && mount("proc", t, "proc", 0, NULL)) return -1;
   snprintf(t, sizeof t, "%s/sys", raiz);
-  if (!es_montado(t)) mount("sysfs", t, "sysfs", 0, NULL);
+  if (!es_montado(t) && mount("sysfs", t, "sysfs", 0, NULL)) return -1;
   snprintf(t, sizeof t, "%s/tmp", raiz);
-  if (!es_montado(t)) mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=128m");
+  if (!es_montado(t) && mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV, "mode=1777,size=128m")) return -1;
   /* archivos de control: tmpfs propio en /run/tableta (root 0700). Solo ese directorio: wpa_supplicant y udhcpc siguen
    * usando /run del chroot y no se pierden sus pidfiles ni sockets al relanzar la sesion */
   snprintf(t, sizeof t, "%s/run/tableta", raiz);
-  mkdir(t, 0700);
-  if (!es_montado(t)) mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0700,size=4m");
+  if (dir_control(t)) return -1;
+  if (!es_montado(t) && mount("tmpfs", t, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "mode=0700,size=4m")) return -1;
   snprintf(t, sizeof t, "%s/dev", raiz);
-  if (!es_montado(t)) montar_devs(raiz);
+  if (!es_montado(t) && montar_devs(raiz)) return -1;
   endurecer_devs(raiz);
+  return 0;
 }
 
 int ejecutar_chroot(const char *raiz, const char *cmd) {
@@ -150,7 +154,7 @@ int ejecutar_chroot(const char *raiz, const char *cmd) {
 /* tableta entrar [orden]  (raiz de prueba: TABLETA_RAIZ, solo prepara si TABLETA_SOLO_PREPARAR) */
 int cmd_entrar(int argc, char **argv) {
   const char *raiz = getenv("TABLETA_RAIZ") ? getenv("TABLETA_RAIZ") : R;
-  preparar(raiz);
+  if (preparar(raiz)) { perror("preparar"); return 2; }
   if (getenv("TABLETA_SOLO_PREPARAR")) return 0;
   return ejecutar_chroot(raiz, argc > 1 ? argv[1] : NULL);
 }
@@ -254,23 +258,22 @@ int cmd_limpiar(int argc, char **argv) {
 /* Reemplaza a lector.sh. Salida: 0 = apagar/reiniciar en curso, 1 = la sesion termino mal, 2 = no se pudo preparar */
 int cmd_arranque(int argc, char **argv) {
   (void)argc; (void)argv;
-  long t0 = uptime_ms();
+  long long t0 = uptime_ms();
   marca("arranque-inicio");
   setvbuf(stdout, NULL, _IOLBF, 0);
   escribir(R "/root/resultado", "falla\n");
   for (int i = 0; PARAR[i]; i++) propiedad("ctl.stop", PARAR[i]);
-  printf("stop: %ld ms\n", uptime_ms() - t0);
+  printf("stop: %lld ms\n", uptime_ms() - t0);
   marca("servicios-parados");
   mkdir("/data/media/0/Libros", 0770);
-  preparar(R);
-  if (dir_control(R CONTROL)) perror("dir_control");
+  if (preparar(R) || dir_control(R CONTROL)) { perror("preparar"); return 2; }
   mkdir(R "/root/libros", 0755);
   if (!es_montado(R "/root/libros"))
     mount("/data/media/0/Libros", R "/root/libros", NULL, MS_BIND, NULL);
   escribir("/sys/class/graphics/fb0/blank", "0");
   escribir("/sys/class/leds/lcd-backlight/brightness", "150");
   ajustes();
-  printf("preparado: %ld ms\n", uptime_ms() - t0);
+  printf("preparado: %lld ms\n", uptime_ms() - t0);
   marca("chroot-preparado");
   fflush(stdout);
   pid_t wifi = 0;

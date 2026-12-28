@@ -65,7 +65,7 @@ Ventanas externas, teclado y "abrir libro" ya son C (`tableta ventana/teclado/ab
 - Archivos de control entre procesos (pedido, abrir, ir, directo, pan, dormido, sonando, musica.*): `/run/tableta` (tmpfs propio, root 0700, noexec).
   Lo monta `preparar()` (t_arranque.c) y lo verifica `dir_control()`; wpa/udhcpc siguen usando `/run` normal. Se despliegan juntos `tableta`, `botones`, `novt.so`, `barra`, `lector-c`.
 - /dev del chroot: solo null/zero/full/random/urandom/tty/ptmx son 0666; fb0, input, snd, rtc0, mtk_disp_mgr 0600 root (sin mali/ion).
-- doas: `permit persist :wheel as root` (pide clave). La clave de emax NO esta en el repo: `~/respaldos-tablet/emax-clave-tableta.txt` (PC, modo 600). Acceso root de emergencia: `adb root`/`adb shell`.
+- doas: `permit persist :wheel as root` (pide clave). La clave se guarda fuera del repo (PC, modo 600). Acceso root de emergencia: `adb root`/`adb shell`.
 - earlyoom `-m 8,4 -s 100,100` prefiere solo badwolf/WebKit; `/tmp` del chroot tmpfs 128 MiB nosuid,nodev.
 - Sesion (t_sesion.c): rota logs >256 KiB cada 30 s, relanza earlyoom; si mueren Xorg o botones la sesion termina como "falla" (lo relanza lector-arranque).
 - `/root/.usar-lector-c` activa lector-c (sin la marca arranca KOReader). Si lector-c termina tres veces seguidas antes de cumplir 20 s por intento, la sesion ignora la marca y abre KOReader. La proxima sesion vuelve a intentar lector-c. Ver [recuperacion](tablet/LEEME.md).

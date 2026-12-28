@@ -31,11 +31,11 @@ static int ipc(const char *cmd, char *resp, int n) {
     struct timeval tv = { 0, 200000 }; setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv); setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
     if (connect(s, (void *)&a, sizeof a)) { close(s); return -1; }
     char m[1200]; int l = snprintf(m, sizeof m, "%s\n", cmd);
-    int ok = write(s, m, l) == l, got = 0;
+    int ok = l > 0 && (size_t)l < sizeof m && send(s, m, l, MSG_NOSIGNAL) == l, got = 0;
     static char buf[16384]; int bl = 0;
     while (ok && bl < (int)sizeof buf - 1) {
         int k = (int)read(s, buf + bl, sizeof buf - 1 - bl); if (k <= 0) break; bl += k; buf[bl] = 0;
-        char *p = strstr(buf, "\"request_id\":7"); if (p) { char *i0 = p; while (i0 > buf && i0[-1] != '\n') i0--; char *e = strchr(p, '\n'); if (e) *e = 0; if (resp) snprintf(resp, n, "%s", i0); got = 1; break; }
+        char *p = strstr(buf, "\"request_id\":7"); if (p) { char *i0 = p; while (i0 > buf && i0[-1] != '\n') i0--; char *e = strchr(p, '\n'); if (!e) continue; *e = 0; if (resp) snprintf(resp, n, "%s", i0); got = 1; break; }
     }
     close(s); return got ? 0 : -1;
 }
@@ -62,10 +62,12 @@ static int cmp(const void *a, const void *b) { return strcasecmp(((const Pista *
 static void rec(const char *dir, const char *rel) {
     DIR *d = opendir(dir); if (!d) return; struct dirent *e;
     while ((e = readdir(d))) {
-        if (e->d_name[0] == '.') continue;
-        char r[700]; snprintf(r, sizeof r, "%s/%s", dir, e->d_name); struct stat st; if (stat(r, &st)) continue;
+        if (e->d_name[0] == '.' || strpbrk(e->d_name, "\r\n")) continue;
+        char r[700]; if (snprintf(r, sizeof r, "%s/%s", dir, e->d_name) >= (int)sizeof r) continue;
+        struct stat st; if (lstat(r, &st)) continue;
+        if (S_ISLNK(st.st_mode) && (stat(r, &st) || !S_ISREG(st.st_mode))) continue;
         if (S_ISDIR(st.st_mode)) { char rr[300]; snprintf(rr, sizeof rr, "%s%s%s", rel, *rel ? "/" : "", e->d_name); rec(r, rr); }
-        else if (es_audio(e->d_name)) {
+        else if (S_ISREG(st.st_mode) && es_audio(e->d_name)) {
             if (np == cap) { cap = cap ? cap * 2 : 64; pistas = XREALLOC(pistas, cap * sizeof *pistas); }
             Pista *p = &pistas[np++]; memset(p, 0, sizeof *p); snprintf(p->ruta, sizeof p->ruta, "%s", r);
             snprintf(p->nombre, sizeof p->nombre, "%s", e->d_name); char *x = strrchr(p->nombre, '.'); if (x) *x = 0;
@@ -87,7 +89,9 @@ static void cargar_pos(void) {
 static void escanear(void) {
     np = 0; char d[700];
     snprintf(d, sizeof d, "%s/%s", LIBROS, modo ? "Audiolibros" : "Musica"); rec(d, "");
-    qsort(pistas, np, sizeof *pistas, cmp); cargar_pos(); actual_i = -1;
+    if (np > 1) qsort(pistas, np, sizeof *pistas, cmp);
+    cargar_pos(); actual_i = -1;
+    for (int i = 0; i < np; i++) if (!strcmp(pistas[i].ruta, ruta_act)) actual_i = i;
 }
 static void hms(double s, char *b, int n) { int t = (int)s; if (t >= 3600) snprintf(b, n, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60); else snprintf(b, n, "%d:%02d", t / 60, t % 60); }
 
@@ -108,9 +112,17 @@ static void estado_leer(void) {
 static void reproducir(int i, double desde) {
     if (i < 0 || i >= np) return;
     if (arrancar()) { ui_mensaje("No se pudo iniciar el reproductor"); return; }
-    char m3u[800] = "", *buf = malloc((size_t)np * 720 + 8); if (!buf) return; buf[0] = 0;
-    for (int k = 0; k < np; k++) { strcat(buf, pistas[k].ruta); strcat(buf, "\n"); }
-    ctl_escribir(RUTA_CONTROL("musica.m3u"), buf); free(buf); (void)m3u;
+    size_t bytes = 1;
+    for (int k = 0; k < np; k++) bytes += strlen(pistas[k].ruta) + 1;
+    char *buf = malloc(bytes); if (!buf) return;
+    char *p = buf;
+    for (int k = 0; k < np; k++) {
+        size_t n = strlen(pistas[k].ruta);
+        memcpy(p, pistas[k].ruta, n); p += n; *p++ = '\n';
+    }
+    *p = 0;
+    int error = ctl_escribir(RUTA_CONTROL("musica.m3u"), buf); free(buf);
+    if (error) { ui_mensaje("No se pudo escribir la lista"); return; }
     char c[400];
     snprintf(c, sizeof c, "[\"set_property\",\"loop-playlist\",\"%s\"]", modo ? "no" : "inf"); orden(c);
     snprintf(c, sizeof c, "[\"set_property\",\"volume\",%d]", vol); orden(c);

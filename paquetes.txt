@@ -1,5 +1,5 @@
-# Paquetes de Alpine (armv7, v3.25) instalados en la tableta (minimo). Sin gcc/musl-dev/linux-headers: todo se compila en la PC
-# (pc/compilar-arm.sh). Sin Xorg, IceWM, GTK ni navegador grafico: el lector dibuja directo en el framebuffer; terminal y archivos son propios.
+# Paquetes que armar.sh pide a apk para Alpine armv7 v3.25 (además del minirootfs y de las dependencias que resuelva apk).
+# Los paquetes de compilación se instalan en el entorno de la PC mediante pc/compilar-arm.sh.
 alsa-utils
 bash
 curl

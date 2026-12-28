@@ -5,15 +5,18 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <dirent.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <strings.h>
 #include <sys/stat.h>
 #include <libgen.h>
 #include <ctype.h>
 
 void term_abrir(const char *cmd, const char *dir);
-typedef struct { char nombre[256]; int dir; off_t tam; } Ent;
+typedef struct { char nombre[256]; int dir; off_t tam; ino_t ino; } Ent;
 static char cwd[700]; static Ent *ent; static int nent; static Despl d_arch;
-static char sel[1000]; static int sel_dir;
+static char sel[1000]; static ino_t sel_ino;
+static struct stat carpeta;
 #define FH 72
 #define Y0 168
 
@@ -24,20 +27,31 @@ static int cmp(const void *a, const void *b) {
 static void listar(void) {
     free(ent); ent = NULL; nent = 0; d_arch.off = 0;
     DIR *d = opendir(cwd); if (!d) { ui_mensaje("No se puede abrir la carpeta"); return; }
+    if (fstat(dirfd(d), &carpeta)) { closedir(d); ui_mensaje("No se puede abrir la carpeta"); return; }
     int cap = 0; struct dirent *e;
     while ((e = readdir(d))) {
         if (e->d_name[0] == '.' && (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2]))) continue;
-        if (nent == cap) { cap = cap ? cap * 2 : 64; ent = realloc(ent, (size_t)cap * sizeof *ent); if (!ent) { nent = 0; break; } }
+        if (nent == cap) {
+            if (cap > (INT_MAX - Y0 - FH) / FH / 2 || (size_t)cap > SIZE_MAX / sizeof *ent / 2) {
+                ui_mensaje("Demasiadas entradas"); break;
+            }
+            cap = cap ? cap * 2 : 64;
+            Ent *nuevas = realloc(ent, (size_t)cap * sizeof *ent);
+            if (!nuevas) { ui_mensaje("Memoria insuficiente"); break; }
+            ent = nuevas;
+        }
         Ent *n = &ent[nent++]; snprintf(n->nombre, sizeof n->nombre, "%s", e->d_name);
-        char r[1000]; struct stat st; snprintf(r, sizeof r, "%s/%s", cwd, e->d_name);
-        if (stat(r, &st)) { n->dir = 0; n->tam = 0; } else { n->dir = S_ISDIR(st.st_mode); n->tam = st.st_size; }
+        n->ino = e->d_ino;
+        struct stat st;
+        if (fstatat(dirfd(d), e->d_name, &st, 0)) { n->dir = 0; n->tam = 0; } else { n->dir = S_ISDIR(st.st_mode); n->tam = st.st_size; }
     }
     closedir(d);
     if (ent) qsort(ent, (size_t)nent, sizeof *ent, cmp);
 }
 static void ir_a(const char *ruta) {
-    char r[4096]; if (!realpath(ruta, r)) { ui_mensaje("Carpeta no disponible"); return; }
-    snprintf(cwd, sizeof cwd, "%s", r); listar();
+    char r[PATH_MAX]; if (!realpath(ruta, r)) { ui_mensaje("Carpeta no disponible"); return; }
+    if (strlen(r) >= sizeof cwd) { ui_mensaje("Ruta demasiado larga"); return; }
+    strcpy(cwd, r); listar();
 }
 static const char *ext(const char *n) { const char *e = strrchr(n, '.'); return e ? e + 1 : ""; }
 static int en(const char *e, const char *lista) { /* lista = ".pdf.epub." */ char b[24]; snprintf(b, sizeof b, ".%s.", e); for (char *p = b; *p; p++) *p = (char)tolower((unsigned char)*p); return strstr(lista, b) != NULL; }
@@ -79,14 +93,23 @@ static void arch_dibujar(void) {
 }
 static void abrir_sel(void) {
     const char *x = ext(sel);
-    if (en(x, ".pdf.epub.mobi.fb2.cbz.xps.") && !strncmp(sel, LIBROS, strlen(LIBROS))) { abrir_libro(sel); return; }
+    size_t base = strlen(LIBROS);
+    if (en(x, ".pdf.epub.mobi.fb2.cbz.xps.") && base && !strncmp(sel, LIBROS, base) &&
+        (LIBROS[base - 1] == '/' || sel[base] == '/')) { abrir_libro(sel); return; }
     if (en(x, ".mp3.m4a.aac.ogg.oga.opus.flac.wav.")) { musica_abrir(strstr(sel, "udiolibros") != NULL); return; }
     if (strchr(sel, '\'')) { ui_mensaje("Nombre con comilla: usá la terminal"); return; }
     char c[1100]; snprintf(c, sizeof c, "less -R '%s'", sel);
     term_abrir(c, cwd);
 }
 static void borrar_sel(void) {
-    if ((sel_dir ? rmdir(sel) : unlink(sel)) == 0) { listar(); ui_mensaje("Borrado"); } else ui_mensaje(sel_dir ? "La carpeta no está vacía" : "No se pudo borrar");
+    int fd = open(cwd, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    const char *nombre = strrchr(sel, '/') + 1;
+    struct stat st;
+    int ok = fd >= 0 && !fstat(fd, &st) && st.st_dev == carpeta.st_dev && st.st_ino == carpeta.st_ino &&
+             !fstatat(fd, nombre, &st, AT_SYMLINK_NOFOLLOW) && st.st_dev == carpeta.st_dev &&
+             st.st_ino == sel_ino && !unlinkat(fd, nombre, 0);
+    if (fd >= 0) close(fd);
+    if (ok) { listar(); ui_mensaje("Borrado"); } else ui_mensaje("No se pudo borrar");
 }
 static void confirmar_borrado(void) { ui_confirmar("No se puede deshacer.", "Borrar", borrar_sel); }
 static void arch_tocar(int x, int y) {
@@ -95,9 +118,9 @@ static void arch_tocar(int x, int y) {
     if (y < Y0 || y >= NAV_Y) return;
     int i = (y - Y0 + d_arch.off) / FH, arriba = strcmp(cwd, "/") != 0;
     if (i < 0 || i >= total_filas()) return;
-    if (arriba && i == 0) { char r[700]; snprintf(r, sizeof r, "%s/..", cwd); ir_a(r); return; }
+    if (arriba && i == 0) { char r[sizeof cwd + 3]; snprintf(r, sizeof r, "%s/..", cwd); ir_a(r); return; }
     const Ent *e = &ent[i - arriba];
-    snprintf(sel, sizeof sel, "%s%s%s", cwd, strcmp(cwd, "/") ? "/" : "", e->nombre); sel_dir = e->dir;
+    snprintf(sel, sizeof sel, "%s%s%s", cwd, strcmp(cwd, "/") ? "/" : "", e->nombre); sel_ino = e->ino;
     if (e->dir) { ir_a(sel); return; }
     char t[40]; tam_txt(e->tam, t, sizeof t);
     ui_dialogo(icono(e), e->nombre, t, "Abrir", abrir_sel, "Borrar", confirmar_borrado);

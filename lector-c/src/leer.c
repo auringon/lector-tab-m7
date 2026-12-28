@@ -13,6 +13,7 @@
 #define XK_m 0x6d
 #endif
 #include <limits.h>
+#include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -52,12 +53,14 @@ static void marc_cargar(void) {
     fclose(a);
 }
 static void marc_guardar(void) {
-    char f[300], tmp[310], l[800]; marc_ruta(f, sizeof f); snprintf(tmp, sizeof tmp, "%s.tmp", f);
-    FILE *o = fopen(tmp, "w"); if (!o) return;
+    char f[300], tmp[320], l[800]; marc_ruta(f, sizeof f); snprintf(tmp, sizeof tmp, "%s.tmp.XXXXXX", f);
+    int fd = mkstemp(tmp); if (fd < 0) return;
+    FILE *o = fdopen(fd, "w"); if (!o) { close(fd); unlink(tmp); return; }
     FILE *a = fopen(f, "r");
-    if (a) { while (fgets(l, sizeof l, a)) { char c[800]; snprintf(c, sizeof c, "%s", l); char *t = strchr(c, '\t'); if (t) *t = 0; if (strcmp(c, ruta)) fputs(l, o); } fclose(a); }
+    int leido = a != NULL || errno == ENOENT;
+    if (a) { while (fgets(l, sizeof l, a)) { char c[800]; snprintf(c, sizeof c, "%s", l); char *t = strchr(c, '\t'); if (t) *t = 0; if (strcmp(c, ruta)) fputs(l, o); } leido = !ferror(a); fclose(a); }
     for (int i = 0; i < nmk; i++) fprintf(o, "%s\t%ld\n", ruta, (long)mk[i]);
-    int ok = !ferror(o) && !fflush(o) && !fsync(fileno(o)); if (fclose(o)) ok = 0;
+    int ok = leido && !ferror(o) && !fflush(o) && !fsync(fileno(o)); if (fclose(o)) ok = 0;
     if (!ok || rename(tmp, f)) unlink(tmp); /* con el disco lleno no se pisan los marcadores buenos */
 }
 static int marc_en(int p) { for (int i = 0; i < nmk; i++) if (mkpag[i] == p) return i; return -1; }
@@ -95,7 +98,8 @@ void abrir_libro(const char *r0) {
     if (!realpath(LIBROS, base)) snprintf(base, sizeof base, "%s", LIBROS);
     snprintf(pre, sizeof pre, "%s/", base);
     if (!realpath(r0, rr) || strncmp(rr, pre, strlen(pre))) { ui_mensaje("Ruta de libro no permitida"); return; }
-    snprintf(r, sizeof r, "%s", rr);
+    if (strlen(rr) >= sizeof r) { ui_mensaje("Ruta de libro demasiado larga"); return; }
+    strcpy(r, rr);
     ui_ocupado("Abriendo...");
     Reg *g = est_buscar(r);
     int e = g && g->em >= 17 && g->em <= 33 && !g->importado ? SZ[snap(g->em)] : SZ[snap(aj.em)];
@@ -243,7 +247,9 @@ static void cambiar_tipografia(int f) {
     aj.letra = f; est_guardar_aj();
     if (hay_pdf) return;
     char r[600]; snprintf(r, sizeof r, "%s", ruta);
-    guardar(1); doc_cerrar(doc); doc = NULL; abrir_libro(r); hoja = 1;
+    guardar(1); doc_cerrar(doc); doc = NULL; abrir_libro(r);
+    if (doc) hoja = 1;
+    else cerrar_libro();
 }
 static void buscar_ok(const char *q) {
     if (!q[0]) { redibujar(); return; }

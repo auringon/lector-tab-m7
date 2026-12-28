@@ -12,6 +12,7 @@
 #define XK_Next 0xff56
 #endif
 #include <poll.h>
+#include <errno.h>
 #include <linux/input.h>
 #include <signal.h>
 #include <stdio.h>
@@ -27,7 +28,8 @@
 
 const Pantalla *actual;
 static void gabajo_reset(void) __attribute__((unused));
-static int pendiente = 1, fin = 0, codigo_salida = 0;
+static int pendiente = 1, codigo_salida = 0;
+static volatile sig_atomic_t fin;
 static char aviso[120]; static time_t aviso_hasta;
 
 #ifdef USA_X
@@ -95,14 +97,19 @@ void presentar(void) {
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
 #include <linux/fb.h>
-static int fbf = -1, tf = -1, fbstride; static unsigned char *fbmem; static size_t fblen;
+static int fbf = -1, tf = -1; static size_t fbstride; static unsigned char *fbmem; static size_t fblen;
 static void ventana_iniciar(void) {
     static const char *c[] = { "/dev/graphics/fb0", "/dev/fb0", NULL };
     for (int i = 0; c[i] && fbf < 0; i++) fbf = open(c[i], O_RDWR | O_CLOEXEC);
     struct fb_var_screeninfo v; struct fb_fix_screeninfo fx;
     if (fbf < 0 || ioctl(fbf, FBIOGET_VSCREENINFO, &v) || ioctl(fbf, FBIOGET_FSCREENINFO, &fx)) { fprintf(stderr, "sin framebuffer\n"); exit(1); }
     if (v.bits_per_pixel != 32 || (int)v.xres < AN || (int)v.yres < AL) { fprintf(stderr, "framebuffer %ux%u/%u no soportado\n", v.xres, v.yres, v.bits_per_pixel); exit(1); }
-    fbstride = fx.line_length; fblen = (size_t)fbstride * v.yres_virtual;
+    fbstride = fx.line_length;
+    if (fbstride < AN * sizeof(u32) || fbstride % sizeof(u32) ||
+        v.yres_virtual < AL || v.yres_virtual > fx.smem_len / fbstride) {
+        fprintf(stderr, "geometria de framebuffer invalida\n"); exit(1);
+    }
+    fblen = fbstride * v.yres_virtual;
     fbmem = mmap(NULL, fblen, PROT_READ | PROT_WRITE, MAP_SHARED, fbf, 0);
     if (fbmem == MAP_FAILED) { fprintf(stderr, "mmap fb: fallo\n"); exit(1); }
     if (madvise(fbmem, fblen, MADV_DONTFORK)) { perror("madvise fb"); exit(1); } /* los hijos (que leen documentos ajenos) no heredan la pantalla */
@@ -184,7 +191,7 @@ void ui_ocupado(const char *s) {
 /* ---------- utilidades ---------- */
 void ui_hora(char *b, int n) {
     const char *h = getenv("LECTOR_HORA"); if (h) { snprintf(b, n, "%s", h); return; }
-    time_t t = time(NULL); struct tm *m = localtime(&t); strftime(b, n, "%H:%M", m);
+    time_t t = time(NULL); struct tm *m = localtime(&t); if (!m || !strftime(b, n, "%H:%M", m)) { if (n > 0) b[0] = 0; }
 }
 int ui_bateria(void) {
     const char *e = getenv("LECTOR_BAT"); if (e) return atoi(e);
@@ -207,7 +214,7 @@ int ui_correr(const char *cmd) {
         execl("/bin/sh", "sh", "-c", cmd, (char *)NULL); _exit(127);
     }
     if (p < 0) return -1;
-    waitpid(p, &st, 0);
+    pid_t w; do { w = waitpid(p, &st, 0); } while (w < 0 && errno == EINTR);
     /* descartar los toques que llegaron mientras no estaba al frente */
 #ifdef USA_X
     XSync(dpy, False);
@@ -217,7 +224,7 @@ int ui_correr(const char *cmd) {
     { struct input_event d[32]; while (read(tf, d, sizeof d) > 0) ; gabajo_reset(); }
 #endif
     sucio0 = 0; sucio1 = AL; pendiente = 1;
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+    return w == p && WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 #endif
 }
 
@@ -250,13 +257,13 @@ void boton(int x, int y, int w, int h, const char *t, int estilo, unsigned ico, 
     else g_caja(f, x, y, w, h, 1, t, tinta);
 }
 void ui_barra(int x, int y, int w, int h, double v) {
-    if (v < 0) v = 0;
+    if (!(v >= 0)) v = 0;
     if (v > 1) v = 1;
     g_rr(x, y, w, h, h / 2, T->line);
     int a = (int)(w * v + .5); if (a > 0) g_rr(x, y, a < h ? h : a, h, h / 2, T->acc);
 }
 void ui_deslizante(int x, int y, int w, double v) {
-    if (v < 0) v = 0;
+    if (!(v >= 0)) v = 0;
     if (v > 1) v = 1;
     int a = (int)(w * v + .5);
     g_rr(x, y - 3, w, 6, 3, T->line);
@@ -320,6 +327,7 @@ void nav_dibujar(int activa) {
 }
 int nav_tocar(int x, int y) {
     if (y < NAV_Y) return 0;
+    if (x < 0) return 1;
     int i = x / 120; if (i > 4) i = 4;
     const Pantalla *d[5] = { &P_inicio, &P_bib, &P_musica, &P_hist, &P_ajustes };
     if (actual != d[i]) ir(d[i]);
@@ -338,7 +346,7 @@ void despl_arrastrar(Despl *d, int dy, int fase) {
 void barra_despl(Despl *d, int y0, int alto) {
     if (d->contenido <= d->visible) return;
     int h = alto * d->visible / d->contenido; if (h < 30) h = 30;
-    int y = y0 + (alto - h) * d->off / (d->contenido - d->visible);
+    int y = y0 + (int64_t)(alto - h) * d->off / (d->contenido - d->visible);
     g_rr(AN - 8, y, 4, h, 2, T->line);
 }
 
@@ -429,7 +437,7 @@ static void foto(const char *nombre) {
     unlink(nombre); int fd = open(nombre, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
     FILE *f = fd >= 0 ? fdopen(fd, "wb") : NULL; if (!f) { if (fd >= 0) close(fd); return; }
     size_t fila = 1 + AN * 3, tot = fila * AL;
-    unsigned char *raw = malloc(tot), *z = malloc(tot + tot / 65535 * 5 + 64); if (!raw || !z) { fclose(f); return; }
+    unsigned char *raw = malloc(tot), *z = malloc(tot + tot / 65535 * 5 + 64); if (!raw || !z) { free(raw); free(z); fclose(f); return; }
     for (int y = 0; y < AL; y++) { unsigned char *r = raw + y * fila; r[0] = 0;
         for (int x = 0; x < AN; x++) { u32 p = lienzo[y * AN + x]; r[1 + x * 3] = p >> 16; r[2 + x * 3] = p >> 8; r[3 + x * 3] = p; } }
     size_t n = 0; z[n++] = 0x78; z[n++] = 1;
@@ -521,7 +529,7 @@ int main(int argc, char **argv) {
 #ifndef SIN_X
     kb_fd = open("/dev/input/event1", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 #endif
-#ifndef USA_X
+#ifdef SOLO_FB
     ctl_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (ctl_fd >= 0) inotify_add_watch(ctl_fd, "/run/tableta", IN_DELETE | IN_CREATE | IN_MOVED_TO);
 #endif
@@ -552,10 +560,10 @@ int main(int argc, char **argv) {
 #else
         /* con la pantalla apagada basta un despertar cada 5 s (latido); el inotify de /run/tableta avisa al instante cuando se prende */
         poll(p, 4, ctl_fd >= 0 && access("/run/tableta/dormido", F_OK) == 0 ? 5000 : 1000); /* los fd negativos se ignoran */
-        if (ctl_fd >= 0 && (p[3].revents & POLLIN)) { char d[512]; while (read(ctl_fd, d, sizeof d) > 0) ; pendiente = 1; ult = 0; }
+        if (ctl_fd >= 0 && (p[3].revents & POLLIN)) { char d[512]; while (read(ctl_fd, d, sizeof d) > 0) ; pendiente = 1; }
 #endif
-        if (ui_fd_extra >= 0 && ui_extra_leer) ui_extra_leer();
-        teclas_fisicas();
+        if (p[2].revents && ui_fd_extra >= 0 && ui_extra_leer) ui_extra_leer();
+        if (p[1].revents & POLLIN) teclas_fisicas();
     }
     wifi_cerrar(); leer_guardar_todo(); est_guardar_hist(); est_guardar_aj();
     return codigo_salida;

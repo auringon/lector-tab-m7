@@ -4,7 +4,7 @@
 # o se busca en la red local (primer equipo con el puerto 22 abierto que acepte nuestra clave y se llame "tableta").
 SSHD="${SSHD:-$HOME/respaldos-tablet/ssh}"
 _probar() { ssh -i "$SSHD/tableta" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=3 -o HostKeyAlias=tableta -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSHD/known_hosts" "root@$1" hostname 2>/dev/null | grep -qx tableta; }
-TIP="${TABLETA_IP:-$(cat "$SSHD/ip" 2>/dev/null)}"
+TIP="${TABLETA_IP:-$(cat "$SSHD/ip" 2>/dev/null || :)}"
 if [ -z "$TIP" ] || ! _probar "$TIP"; then
   PREF=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9]*\.[0-9]*\.[0-9]*\)\..*/\1/p' | head -1)
   TIP=""

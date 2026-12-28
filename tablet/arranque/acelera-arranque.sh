@@ -1,4 +1,5 @@
 #!/system/bin/sh
+set -e
 # En la tablet (adb root): quita del arranque de Android lo que no hace falta para el lector (reversible: "revertir").
 #  - rw-system.sh y twrp.sh de la GSI de Phh (retoques de telefono; corrian en `post-fs` y costaban ~2,6 s)
 # vndk-detect se deja: pone persist.sys.vndk, que usan los demonios de Android.

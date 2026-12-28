@@ -55,7 +55,11 @@ static void k_dibujar(void) {
     tecla(108, y, 600 - 108 - 10 - 134, 64, "espacio", 0, 0);
     tecla(600 - 10 - 128, y, 128, 64, "OK", 0, 2);
 }
-static void salir_teclado(void (*f)(const char *), int ok) { void (*no)(void) = cb_no; ir(previa); if (ok) { if (f) f(texto); } else if (no) no(); }
+static void salir_teclado(void (*f)(const char *), int ok) { void (*no)(void) = cb_no;
+    int borrar = oculto;
+    ir(previa); if (ok) { if (f) f(texto); } else if (no) no();
+    if (borrar) { volatile char *p = texto; for (size_t i = 0; i < sizeof texto; i++) p[i] = 0; largo = 0; }
+}
 static void k_tocar(int x, int y) {
     if (y < 112 && x < 80 && y > 40) { salir_teclado(NULL, 0); return; }
     if (y < KY - 8) return;

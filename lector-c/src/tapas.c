@@ -2,6 +2,8 @@
 #include "tapas.h"
 #include <signal.h>
 #include <errno.h>
+#include <dirent.h>
+#include <ctype.h>
 #include <fcntl.h>
 #include <grp.h>
 #include <sys/prctl.h>
@@ -24,8 +26,8 @@
 #define NT 24
 #define TW 168
 #define TH 252
-static Tapa cache[NT]; static int sig;
-static Meta metas[64]; static char meta_r[64][600]; static int msig;
+static Tapa cache[NT]; static unsigned sig;
+static Meta metas[64]; static char meta_r[64][600]; static unsigned msig;
 
 static void archivo(const char *ruta, const char *ext, char *b, size_t n) {
     unsigned h = 2166136261u; for (const char *p = ruta; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
@@ -35,8 +37,8 @@ Tapa *tapa_get(const char *ruta) {
     for (int i = 0; i < NT; i++) if (cache[i].d && !strcmp(cache[i].ruta, ruta)) return &cache[i];
     char a[300]; archivo(ruta, "pgm", a, sizeof a);
     FILE *f = fopen(a, "rb"); if (!f) return NULL;
-    int w, h;
-    if (fscanf(f, "P5 %d %d 255", &w, &h) != 2 || w <= 0 || h <= 0 || w > 400 || h > 400 || fgetc(f) < 0) { fclose(f); return NULL; }
+    int w, h, max;
+    if (fscanf(f, "P5 %d %d %d", &w, &h, &max) != 3 || max != 255 || w <= 0 || h <= 0 || w > 400 || h > 400 || !isspace(fgetc(f))) { fclose(f); return NULL; }
     Tapa *t = &cache[sig++ % NT]; free(t->d);
     t->d = malloc((size_t)w * h); if (!t->d) { fclose(f); return NULL; } t->w = w; t->h = h; snprintf(t->ruta, sizeof t->ruta, "%s", ruta);
     if (fread(t->d, 1, (size_t)w * h, f) != (size_t)w * h) { free(t->d); t->d = NULL; fclose(f); return NULL; }
@@ -159,11 +161,20 @@ static void siguiente(void) {
         if (h == 0) {
             /* heredamos todo del padre (X, mpv, wpa, SHM): dejar solo el libro (fd 3) y el pipe (fd 4) */
             int a = fcntl(fd, F_DUPFD, 10), b2 = fcntl(p[1], F_DUPFD, 11);
+            ui_soltar_shm();
             if (a < 0 || b2 < 0 || dup2(a, 3) != 3 || dup2(b2, 4) != 4) _exit(10);
             int nul = open("/dev/null", O_RDWR); if (nul < 0) _exit(10);
-            dup2(nul, 0); dup2(nul, 1); dup2(nul, 2);
-            for (int i = 5; i < 1024; i++) close(i);   /* (close_range no existe en todos los kernels/musl) */
-            ui_soltar_shm();
+            if (dup2(nul, 0) < 0 || dup2(nul, 1) < 0 || dup2(nul, 2) < 0) _exit(10);
+            /* Cerrar tambien los fd altos sin depender de close_range. */
+            DIR *fds = opendir("/proc/self/fd"); if (!fds) _exit(10);
+            struct dirent *ent;
+            for (;;) {
+                errno = 0; ent = readdir(fds);
+                if (!ent) { if (errno) _exit(10); break; }
+                int heredado = atoi(ent->d_name);
+                if (heredado > 4 && heredado != dirfd(fds)) close(heredado);
+            }
+            closedir(fds);
             const char *b = strrchr(ruta, '/'); hijo_correr(3, b ? b + 1 : ruta, 4);
             _exit(9);
         }
@@ -173,16 +184,18 @@ static void siguiente(void) {
         hijo = h; pfd = p[0]; t_hijo = time(NULL); rn = 0; snprintf(r_act, sizeof r_act, "%s", ruta);
         return;
     }
+    for (int i = 0; i < ncola; i++) free(cola[i]);
+    free(cola); cola = NULL; ncola = icola = 0;
 }
 void tapas_fondo(const char **rutas, int n) {
     if (hijo > 0 || n <= 0) return;
-    for (int i = 0; i < ncola; i++) free(cola[i]);
-    free(cola); cola = malloc(n * sizeof *cola); ncola = 0; icola = 0;
+    if (!rb) rb = malloc(sizeof(Cab) + (size_t)TW * TH);
+    if (!rb) return;
+    cola = calloc(n, sizeof *cola);
     if (!cola) return;
     for (int i = 0; i < n; i++) if ((cola[ncola] = strdup(rutas[i]))) ncola++;
-    if (!rb) rb = malloc(sizeof(Cab) + (size_t)TW * TH);  /* si falla, rb queda nulo y no hay portadas */
     rtot = sizeof(Cab) + (size_t)TW * TH;
-    if (rb) siguiente();
+    siguiente();
 }
 int tapas_trabajando(void) {
     if (hijo <= 0) return 0;

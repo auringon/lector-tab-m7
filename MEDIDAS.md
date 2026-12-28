@@ -1,5 +1,9 @@
 # Mediciones en la tableta (28-12-2026)
 
+**Referencia actual.** Las últimas cifras registradas son 1,65 s hasta lanzar el lector (quinta ronda), WiFi en 7,0 s, 26 MB de RSS total y 0,05 % de CPU en reposo (sexta), y 886 MB de MemAvailable (octava). Los tiempos del lector corresponden al marcador de lanzamiento, anterior al primer dibujo.
+
+## Primera ronda (histórica, con Android y X)
+
 Misma tableta, mismo software, dos arranques en frío seguidos; solo cambia la marca `/root/.usar-lector-c` (KOReader vs lector-c). Se midió en reposo en la pantalla de inicio, con la tableta en el cargador. Scripts: `~/respaldos-tablet/medidas/` (fuera del repo).
 
 | | KOReader (antes) | lector-c (después) |
@@ -49,14 +53,14 @@ El kernel arranca el `init` de Android (PID 1): es quien monta las particiones, 
 | `post-fs` (zram, ext4 cache/protect, USB gadget, vold) | 3,3 | parcial, sin identificar el causante exacto |
 | Hasta nuestro servicio | 0,4 | no |
 
-Reemplazar el init de Android por uno propio en C (en boot.img) bajaría el arranque a ~5 s, pero hay que arrancar a mano los daemons MediaTek (WiFi, batería, térmico, USB) y es fácil dejar la tableta sin arrancar; no se hizo.
+Reemplazar el init de Android por uno propio en C (en boot.img) bajaría el arranque a ~5 s, pero hay que arrancar a mano los daemons MediaTek (WiFi, batería, térmico, USB) y es fácil dejar la tableta sin arrancar; en esa ronda aún no se había hecho.
 
 ## Segunda ronda de arranque: 11,9 s -> 9,4 s (28-12-2026)
 
 Los marcadores en `init.rc` (escritos al log del kernel) mostraron que el bloque `on post-fs` de Android duraba 3 s sin que ningún comando de Android lo explicara. Era `/system/etc/init/vndk.rc` y `twrp.rc` de la GSI de Phh: ejecutaban `rw-system.sh` (466 líneas, retoques de teléfono: keymaster, teclados, audio...) y `twrp.sh` de forma síncrona. Con ambos comentados (`tablet/arranque/acelera-arranque.sh`, reversible con `revertir`), `post-fs` pasa de 3,3 a 0,7 s y el lector aparece a los **9,4 s** (de 28 s al principio). WiFi, adb root, batería y lector siguen bien.
 
 Lo que queda: kernel 1,0 s + primera etapa de init 3,9 s (1,9 s son la compilación de la política SELinux, que sólo se evita escribiendo `precompiled_sepolicy` en /vendor) + early-init/montajes 1,1 s + post-fs 0,7 s.
-`tinit` (init propio, `tablet/init/tinit.c`) ya arranca como PID 1 con salvaguardas (Vol-, marca en /cache) y cede a Android; reemplazar por completo lo que hace Android aún no se hizo.
+`tinit` (init propio, `tablet/init/tinit.c`) ya arranca como PID 1 con salvaguardas (Vol-, marca en /cache) y cede a Android; reemplazar por completo lo que hace Android quedaba para la cuarta ronda.
 
 ## Tercera ronda: 9,4 s -> 5,2 s (28-12-2026)
 
@@ -67,9 +71,9 @@ Resultado final: el lector se lanza a los **5,2 s** del encendido (28,0 s al emp
 
 ## Cuarta ronda: sin Android y sin servidor X (28-12-2026)
 
-`tinit` (PID 1 propio) reemplaza al init de Android, y `lector-c` ahora dibuja directo en el framebuffer (`-DSOLO_FB`, sin libX11/libXext) y lee el tactil del evdev virtual que arma `botones`. Xorg+IceWM ya no corren: `tableta ventana ...` los arranca solo mientras hay una ventana externa (navegador, archivos, terminal) y los para al cerrarla.
+`tinit` (PID 1 propio) reemplaza al init de Android, y `lector-c` ahora dibuja directo en el framebuffer (`-DSOLO_FB`, sin libX11/libXext) y lee el tactil del evdev virtual que arma `botones`. En esa ronda, `tableta ventana ...` aún arrancaba Xorg e IceWM solo mientras había una ventana externa (navegador, archivos, terminal) y los paraba al cerrarla.
 
-| | Android + KOReader (inicio) | Android recortado + lector-c/X | tinit + lector-c sin X (ahora) |
+| | Android + KOReader (inicio) | Android recortado + lector-c/X | tinit + lector-c (cuarta ronda) |
 |---|---|---|---|
 | Lector a la vista | 28,0 s | 5,2 s | **4,3 s** |
 | WiFi conectado | — | ~8 s | **9,5 s** |
@@ -80,7 +84,7 @@ Resultado final: el lector se lanza a los **5,2 s** del encendido (28,0 s al emp
 | Procesos que corren de Android | ~25 | 5 + init | 5 (adbd, wmt_launcher, wlan_assistant, fuelgauged, thermal; ~11 MB) |
 
 Faltaba en el WiFi: `wmt_launcher` no encontraba `/dev/stpwmt` porque el nodo lo crea `wmt_loader` y no habia coldboot despues; ahora el WiFi levanta en el primer intento y sin esperas fijas.
-Sin X no hay KOReader de respaldo (necesita X): si lector-c cae 3 veces la sesion falla y `lector-arranque.sh`/`tinit` reinician; tinit vuelve a Android si el arranque con tinit no llega a 60 s de lector vivo.
+La recuperación vigente se describe en `tablet/LEEME.md`.
 
 ## Quinta ronda: sin X, terminal/archivos propios y arranque en paralelo (28-12-2026)
 
@@ -97,7 +101,7 @@ Cambios: `lector-c` trae terminal (libvterm), archivos y la web (w3m en la termi
 | Ventana externa (archivos/terminal) | 8-10 s (arranca Xorg) | **instantánea** |
 
 El kernel tarda ~0,9 s hasta `tinit` (PID 1); lo que sigue es nuestro. Recompilar el kernel solo podría recortar parte de ese 0,9 s: no vale el riesgo (no hay forma de recuperar un kernel que no arranca sin tocar la tableta).
-Perro guardián: el kernel no expone `/dev/watchdog`; `tinit` vigila el latido `/run/tableta/vivo` que escribe el lector cada segundo (5 muestras de 15 s iguales = reinicio). Probado con `kill -STOP lector-c`: reinició a los ~90 s.
+Perro guardián: el kernel no expone `/dev/watchdog`; `tinit` vigila el latido `/run/tableta/vivo` que actualiza el bucle del lector (5 muestras de 15 s iguales = reinicio). Probado enviando SIGSTOP al proceso lector-c: reinició a los ~90 s.
 
 ## Sexta ronda: WiFi, despertares y procesos de MediaTek
 
@@ -111,7 +115,7 @@ Perro guardián: el kernel no expone `/dev/watchdog`; `tinit` vigila el latido `
 | `thermal`, `wlan_assistant` | corriendo | **quitados** (WiFi y temperatura probados sin ellos) |
 
 Se mantienen `fuelgauged` (bateria) y `wmt_launcher` (chip WiFi). El DHCP no se acelera: el router contesta ~2 s despues de asociar.
-Con la pantalla apagada el lector duerme 5 s y se despierta por inotify.
+Con la pantalla apagada el lector espera hasta 5 s entre eventos con inotify activo.
 
 Intento descartado: reemplazar `mpv` (arrastra LLVM, ffmpeg completo, X) por un `mpv` de solo audio compilado a medida. Compila, pero con alsa-lib 1.2.16 + musl aborta en `audio_write` (el canario de pila falla al reproducir). No se publica; se queda el `mpv` de Alpine.
 
@@ -128,7 +132,7 @@ Se aplica en `ajustes()` de `tableta arranque` (salvo con `/data/linux/modo-ahor
 
 ## Octava ronda: cmdline del kernel
 
-`fastboot boot` en este modelo (LK de MediaTek) arranca pero ignora la imagen temporal; para probar hay que escribir `boot` (`fastboot flash boot`). Se entra a fastboot sin botones con `reboot(RB_RESTART2, "bootloader")`. Se agrego `vmalloc=256M loglevel=0` a la cmdline (el ultimo valor gana sobre el de fabrica `vmalloc=496M`).
+`fastboot boot` en este modelo (LK de MediaTek) arranca pero ignora la imagen temporal; para probar hay que escribir la partición `boot` (ver `kernel/LEEME.md`). Se entra a fastboot sin botones mediante la llamada al sistema `reboot` con `LINUX_REBOOT_CMD_RESTART2` y el argumento `"bootloader"`. Se agrego `vmalloc=256M loglevel=0` a la cmdline (el ultimo valor gana sobre el de fabrica `vmalloc=496M`).
 
 | | Antes | Ahora |
 |---|---|---|

@@ -5,5 +5,10 @@
 D=$(cd "$(dirname "$0")" && pwd)
 SAL=${1:-lector-c}
 CC=${CC:-gcc}
+set --
+for fuente in "$D"/src/*.c; do
+  case "${fuente##*/}" in *prueba*) continue;; esac
+  set -- "$@" "$fuente"
+done
 $CC -O2 -Wall -Wno-unused-result -Wno-format-truncation -Wno-misleading-indentation \
-  -I/usr/include/freetype2 -o "$SAL" $(ls "$D"/src/*.c | grep -v prueba) -lmupdf -lX11 -lXext -lfreetype -lm
+  -I/usr/include/freetype2 -o "$SAL" "$@" -lmupdf -lX11 -lXext -lfreetype -lm

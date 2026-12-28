@@ -21,7 +21,7 @@ void sonido(int on);                      /* t_musica.c */
 int escribir(const char *ruta, const char *texto);        /* sobrescribe; 0 si ok */
 int es_montado(const char *punto);
 void dormir_ms(long ms);
-long uptime_ms(void);
+long long uptime_ms(void);
 void marca(const char *etiqueta);                       /* "T <ms> <etiqueta> ram=..." a la salida estandar */
 int dir_control(const char *ruta);                      /* mkdir 0700 root + comprobacion */
 #define CONTROL "/run/tableta"                         /* archivos de control entre procesos (tmpfs, root 0700) */

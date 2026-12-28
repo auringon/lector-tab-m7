@@ -1,4 +1,7 @@
 /* Boton de encendido, reposo por inactividad y reinicio con VOL+ y VOL- 3 s. Uso: botones [seg_inactividad] */
+#include <errno.h>
+#include <limits.h>
+#include <signal.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <stdio.h>
@@ -152,7 +155,7 @@ static void despertar(void) {
   }
   /* Reponer la gamma sin esperar al controlador ni acumular hijos si se cuelga. */
   static pid_t gamma;
-  if (gamma <= 0 || waitpid(gamma, NULL, WNOHANG) == gamma) {
+  if (gamma <= 0 || (waitpid(gamma, NULL, WNOHANG) < 0 && errno == ECHILD)) {
     gamma = fork();
     if (gamma < 0) perror("fork papel");
     if (gamma == 0) { execl("/root/papel", "papel", (char *)NULL); perror("papel"); _exit(127); }
@@ -170,15 +173,25 @@ static void sintetico(void) {
   if (n <= 0) return;
   b[n] = 0;
   if (b[0] == 'd') { if (dormido) despertar(); return; } /* "despertar": como el boton de encendido */
-  int x0, y0, x1, y1, k = sscanf(b, "%d %d %d %d", &x0, &y0, &x1, &y1);
+  int puntos[4], k = 0;
+  char *p = b, *fin;
+  while (k < 4) {
+    errno = 0;
+    long v = strtol(p, &fin, 10);
+    if (fin == p) break;
+    if (errno == ERANGE || v < INT_MIN || v > INT_MAX) return;
+    puntos[k++] = (int)v;
+    p = fin;
+  }
   if (k != 2 && k != 4) return;
-  if (k == 2) { x1 = x0; y1 = y0; }
+  int x0 = puntos[0], y0 = puntos[1];
+  int x1 = k == 4 ? puntos[2] : x0, y1 = k == 4 ? puntos[3] : y0;
   /* tipo B con ranura 0, igual que "trama": lo necesitan Xorg (ventanas externas) y lector-c (ABS_X/ABS_Y + BTN_TOUCH) */
   emitir(EV_ABS, ABS_MT_SLOT, 0); emitir(EV_ABS, ABS_MT_TRACKING_ID, sig = (sig + 1) & 0x7fff);
   emitir(EV_ABS, ABS_MT_POSITION_X, x0); emitir(EV_ABS, ABS_MT_POSITION_Y, y0);
   emitir(EV_ABS, ABS_X, x0); emitir(EV_ABS, ABS_Y, y0); emitir(EV_KEY, BTN_TOUCH, 1); emitir(EV_SYN, SYN_REPORT, 0);
   for (int i = 1; k == 4 && i <= 8; i++) {
-    usleep(20000); int x = x0 + (x1 - x0) * i / 8, y = y0 + (y1 - y0) * i / 8;
+    usleep(20000); int x = x0 + ((long long)x1 - x0) * i / 8, y = y0 + ((long long)y1 - y0) * i / 8;
     emitir(EV_ABS, ABS_MT_POSITION_X, x); emitir(EV_ABS, ABS_MT_POSITION_Y, y); emitir(EV_ABS, ABS_X, x); emitir(EV_ABS, ABS_Y, y); emitir(EV_SYN, SYN_REPORT, 0);
   }
   usleep(60000);
@@ -187,6 +200,8 @@ static void sintetico(void) {
 int main(int c, char **v) {
   long long lim = (c > 1 ? atoi(v[1]) : 600) * 1000LL, ult = ahora(), dos = 0, prox = 0;
   int up = 0, dn = 0, ant = 9;
+  signal(SIGCHLD, SIG_IGN); /* papel se recoge aunque no haya otro despertar */
+  signal(SIGPIPE, SIG_IGN); /* el lector del FIFO pan puede cerrar tras el open */
   setvbuf(stdout, 0, _IOLBF, 0);
   kf = open("/dev/input/event1", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
   tf = open("/dev/input/event2", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
@@ -205,7 +220,13 @@ int main(int c, char **v) {
     else if (lim > 0) pp = ult + lim - a0 + 1 > 1 ? ult + lim - a0 + 1 : 1;
     if (up && dn && (pp < 0 || pp > 250)) pp = 250;
     if (pp > 60000) pp = 60000;
-    poll(p, ff >= 0 ? 3 : 2, (int)pp);
+    if (poll(p, ff >= 0 ? 3 : 2, (int)pp) < 0) {
+      if (errno == EINTR) continue;
+      perror("poll"); return 1;
+    }
+    if ((p[0].revents | p[1].revents) & (POLLERR | POLLHUP | POLLNVAL)) {
+      fputs("dispositivo de entrada desconectado\n", stderr); return 1;
+    }
     if (ff >= 0 && (p[2].revents & POLLIN)) { sintetico(); ult = ahora(); }
     int n; long long t = ahora();
     while ((n = read(tf, e, sizeof e)) > 0) {

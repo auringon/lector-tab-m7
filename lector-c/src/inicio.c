@@ -33,17 +33,19 @@ static void inicio_dibujar(void) {
     char b[700], s[200];
     ui_fondo();
     time_t tt = time(NULL); struct tm *m = localtime(&tt);
-    const char *saludo = m->tm_hour >= 6 && m->tm_hour < 13 ? "Buenos días" : m->tm_hour >= 13 && m->tm_hour < 20 ? "Buenas tardes" : "Buenas noches";
-    snprintf(s, sizeof s, "%s %d de %s", DIAS[m->tm_wday], m->tm_mday, MESES[m->tm_mon]);
+    const char *saludo = !m ? "" : m->tm_hour >= 6 && m->tm_hour < 13 ? "Buenos días" : m->tm_hour >= 13 && m->tm_hour < 20 ? "Buenas tardes" : "Buenas noches";
+    s[0] = 0;
+    if (m) snprintf(s, sizeof s, "%s %d de %s", DIAS[m->tm_wday], m->tm_mday, MESES[m->tm_mon]);
     g_caja(g_inter(18, 0), 24, 52, 400, 30, 0, saludo, T->tx2);
     g_caja(g_inter(28, 1), 24, 80, 552, 44, 0, s, T->tx);
     ui_tarjeta(24, 144, 552, 232, 16);
     if (nhist > 0) {
         Reg *r = &hist[0]; const char *tit = ui_titulo_libro(r->ruta, b, sizeof b);
-        ui_portada(40, 160, 120, 180, 8, r->ruta, tit, ui_autor_libro(r->ruta), 5);
+        const char *autor = ui_autor_libro(r->ruta);
+        ui_portada(40, 160, 120, 180, 8, r->ruta, tit, autor, 5);
         g_caja(g_inter(15, 1), 184, 160, 376, 24, 0, "Continuar leyendo", T->acc);
         g_caja(g_inter(22, 1), 184, 188, 376, 32, 0, tit, T->tx);
-        g_caja(g_inter(17, 0), 184, 220, 376, 28, 0, ui_autor_libro(r->ruta), T->tx2);
+        g_caja(g_inter(17, 0), 184, 220, 376, 28, 0, autor, T->tx2);
         ui_barra(184, 262, 376, 6, pct_de(r));
         int pg = r->importado ? (int)(r->pct * (r->total > 1 ? r->total - 1 : 0)) + 1 : r->pagina + 1;
         if (r->total > 0) snprintf(s, sizeof s, "Pág. %d de %d · %d %%", pg, r->total, (int)(pct_de(r) * 100 + .5));

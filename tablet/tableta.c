@@ -37,10 +37,10 @@ void dormir_ms(long ms) {
   while (nanosleep(&t, &t) < 0 && errno == EINTR) ;
 }
 
-long uptime_ms(void) {
+long long uptime_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
-  return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
+  return t.tv_sec * 1000LL + t.tv_nsec / 1000000L;
 }
 
 /* marca de tiempo para medir el arranque: "T <ms desde el arranque> <etiqueta> ram=<usada MiB>" */
@@ -48,8 +48,15 @@ long uptime_ms(void) {
 int dir_control(const char *ruta) {
   struct stat st;
   if (mkdir(ruta, 0700) < 0 && errno != EEXIST) return -1;
-  if (lstat(ruta, &st) < 0 || !S_ISDIR(st.st_mode) || st.st_uid != 0) return -1;
-  return chmod(ruta, 0700);
+  int fd = open(ruta, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+  if (fd < 0) return -1;
+  int r = fstat(fd, &st);
+  if (!r && st.st_uid != 0) { errno = EPERM; r = -1; }
+  if (!r) r = fchmod(fd, 0700);
+  int err = errno;
+  close(fd);
+  errno = err;
+  return r;
 }
 
 void marca(const char *etiqueta) {
@@ -64,7 +71,7 @@ void marca(const char *etiqueta) {
     fclose(f);
   }
   if (!disp) disp = libre + bufs + cache;
-  printf("T %ld %s ram=%ldMiB\n", uptime_ms(), etiqueta, (total - disp) / 1024);
+  printf("T %lld %s ram=%ldMiB\n", uptime_ms(), etiqueta, (total - disp) / 1024);
   fflush(stdout);
 }
 
@@ -74,7 +81,7 @@ int lanzar(char *const argv[], int esperar) {
   if (p == 0) { execvp(argv[0], argv); _exit(127); }
   if (!esperar) return p;
   int st;
-  while (waitpid(p, &st, 0) < 0 && errno == EINTR) ;
+  while (waitpid(p, &st, 0) < 0) if (errno != EINTR) return -1;
   return WIFEXITED(st) ? WEXITSTATUS(st) : 128 + WTERMSIG(st);
 }
 

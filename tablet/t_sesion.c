@@ -16,14 +16,15 @@
 #include "tableta.h"
 
 static pid_t kb, kk, kd;   /* botones, lector-c, dropbear */
-static int estado_kk;
+static sigset_t mascara_previa;
 
 /* lanza un programa con salida a un archivo; devuelve el pid */
 static pid_t lanzar_en(char *const argv[], const char *salida) {
   pid_t p = fork();
   if (p < 0) perror(argv[0]);
   if (p != 0) return p;
-  int fd = open(salida ? salida : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0600); /* O_APPEND: rotar_logs puede truncar sin dejar huecos */
+  if (sigprocmask(SIG_SETMASK, &mascara_previa, NULL) < 0) _exit(127);
+  int fd = open(salida ? salida : "/dev/null", O_WRONLY | O_CREAT | O_NOFOLLOW | O_TRUNC | O_APPEND, 0600); /* O_APPEND: rotar_logs puede truncar sin dejar huecos */
   if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
   int n = open("/dev/null", O_RDONLY);
   if (n >= 0) { dup2(n, 0); if (n > 2) close(n); }
@@ -39,8 +40,9 @@ static int esperar_listo(const char *ruta, int veces, int ms) {
 static pid_t abrir_lector(void) {
   pid_t p = fork();
   if (p != 0) return p;
+  if (sigprocmask(SIG_SETMASK, &mascara_previa, NULL) < 0) _exit(127);
   if (chdir("/root") < 0) _exit(127);
-  int fd = open("/root/lector-c.txt", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0600);
+  int fd = open("/root/lector-c.txt", O_WRONLY | O_CREAT | O_NOFOLLOW | O_TRUNC | O_APPEND, 0600);
   if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
   execl("/root/lector-c/lector-c", "lector-c", (char *)NULL);
   _exit(127);
@@ -77,34 +79,47 @@ static void rotar_logs(void) {
   static char b[65536];
   for (int i = 0; logs[i]; i++) {
     struct stat st;
-    if (stat(logs[i], &st) < 0 || st.st_size <= LOG_MAX) continue;
-    char d[300];
-    snprintf(d, sizeof d, "%s.1", logs[i]);
-    int o = open(logs[i], O_RDONLY), n = open(d, O_WRONLY | O_CREAT | O_TRUNC, 0600);
-    if (o >= 0 && n >= 0) {
-      ssize_t k;
-      lseek(o, st.st_size - LOG_MAX, SEEK_SET); /* solo la cola */
-      while ((k = read(o, b, sizeof b)) > 0) if (write(n, b, k) != k) break;
-      if (truncate(logs[i], 0)) perror("truncate");
+    if (lstat(logs[i], &st) < 0 || !S_ISREG(st.st_mode) || st.st_size <= LOG_MAX) continue;
+    int o = open(logs[i], O_RDWR | O_NOFOLLOW | O_NONBLOCK);
+    if (o < 0) continue;
+    if (!fstat(o, &st) && S_ISREG(st.st_mode) && st.st_size > LOG_MAX &&
+        lseek(o, st.st_size - LOG_MAX, SEEK_SET) >= 0) {
+      char d[300];
+      snprintf(d, sizeof d, "%s.1", logs[i]);
+      int n = open(d, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_NONBLOCK, 0600);
+      if (n >= 0) {
+        size_t falta = LOG_MAX;
+        while (falta) {
+          ssize_t k = read(o, b, falta < sizeof b ? falta : sizeof b);
+          if (k <= 0 || write(n, b, k) != k) break;
+          falta -= k;
+        }
+        if (!close(n) && !falta && ftruncate(o, 0)) perror("ftruncate");
+      }
     }
-    if (o >= 0) close(o);
-    if (n >= 0) close(n);
+    close(o);
   }
 }
 
 static void parar(pid_t p, int ms) {
   if (p <= 0) return;
   kill(p, SIGTERM);
-  for (int i = 0; i < ms / 50; i++) { if (waitpid(p, NULL, WNOHANG) == p || kill(p, 0) < 0) return; dormir_ms(50); }
+  for (int i = 0; i < ms / 50; i++) {
+    pid_t q = waitpid(p, NULL, WNOHANG);
+    if (q == p || (q < 0 && errno == ECHILD)) return;
+    dormir_ms(50);
+  }
+  kill(p, SIGKILL);
 }
 
 int cmd_sesion(int argc, char **argv) {
   (void)argc; (void)argv;
   char res[64] = "falla";
+  if (sigprocmask(SIG_SETMASK, NULL, &mascara_previa) < 0) return 1;
   sethostname("tableta", 7);
   if (chdir("/root") < 0) perror("chdir");
   setenv("TZ", "<-03>3", 1); setenv("LANG", "es_ES.UTF-8", 1); setenv("XDG_RUNTIME_DIR", "/tmp/run", 1);
-  mkdir("/tmp/run", 0700);
+  if (dir_control("/tmp/run")) { perror("/tmp/run"); return 1; }
   if (dir_control(CONTROL)) { perror("/run/tableta"); return 1; }
   unlink("/run/tableta/pedido"); unlink("/run/tableta/listo"); unlink("/run/tableta/vivo");
   unlink("/dev/input/tactil");
@@ -126,17 +141,16 @@ int cmd_sesion(int argc, char **argv) {
   inotify_add_watch(in, CONTROL, IN_CLOSE_WRITE | IN_MOVED_TO);
 
   int fallas = 0;
-  long tic = 0;
+  long long tic = 0;
   while (fallas < 3) {
     if ((kk = abrir_lector()) <= 0) { perror("fork lector"); goto cerrar; }
-    long t0 = uptime_ms();
+    long long t0 = uptime_ms();
     marca("lector-lanzado"); close(open("/run/tableta/listo", O_WRONLY | O_CREAT, 0600)); /* tinit lo mira */
     int pedido = 0;
     for (;;) {
-      int w;
       pid_t q;
-      while ((q = waitpid(-1, &w, WNOHANG)) > 0) {
-        if (q == kk) { kk = 0; estado_kk = w; }
+      while ((q = waitpid(-1, NULL, WNOHANG)) > 0) {
+        if (q == kk) kk = 0;
         else if (q == kb) kb = 0;
         else if (q == kd) kd = 0;
       }
@@ -150,7 +164,7 @@ int cmd_sesion(int argc, char **argv) {
       guardia_memoria();
       if (uptime_ms() >= tic) { tic = uptime_ms() + 30000; rotar_logs(); if (kd <= 0) lanzar_ssh(); }
       if (pedido || kk <= 0 || kb <= 0) break;
-      long espera = tic - uptime_ms();
+      long long espera = tic - uptime_ms();
       if (espera > 3000) espera = 3000;
       if (espera < 0) espera = 0;
       struct pollfd pf[2] = { { sf, POLLIN, 0 }, { in, POLLIN, 0 } };
@@ -166,6 +180,7 @@ int cmd_sesion(int argc, char **argv) {
     if (uptime_ms() - t0 < 20000) fallas++; else fallas = 0;
   }
 cerrar:
+  sigprocmask(SIG_SETMASK, &mascara_previa, NULL);
   { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
   if (kb > 0) kill(kb, SIGTERM);
   if (kd > 0) kill(kd, SIGTERM);
@@ -174,6 +189,8 @@ cerrar:
   char r2[80];
   snprintf(r2, sizeof r2, "%s\n", res);
   int fd = open("/root/resultado", O_WRONLY | O_CREAT | O_TRUNC, 0600);
-  if (fd >= 0) { if (write(fd, r2, strlen(r2)) < 0) ; close(fd); }
+  if (fd < 0) { perror("resultado"); return 1; }
+  int ok = write(fd, r2, strlen(r2)) == (ssize_t)strlen(r2);
+  if (close(fd) < 0 || !ok) return 1;
   return 0;
 }

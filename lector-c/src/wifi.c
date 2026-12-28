@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/stat.h>
@@ -36,29 +37,51 @@ static void hexdec(const char *s, char *o, int n) { /* \xNN del ssid */
     o[k] = 0;
 }
 
-typedef struct { char ssid[80]; int dbm, clave, guardada, conectada, id; char marcas[120]; } Red;
+typedef struct { char ssid[80]; int dbm, clave, guardada, conectada, id; char marcas[120], bssid[24]; } Red;
 static Red redes[40]; static int nredes;
-static char fase[40], ip[40], essid[80]; static int encendido, tick;
+static char fase[40], ip[40], essid[80], keym[40], bssid_st[24]; static int encendido, tick;
 static Despl desp; static char aviso_txt[100];
 static Red intento; static int en_intento, n_intento, intento_nueva;
+
+/* Perfiles de redes abiertas: solo viven mientras se usan. Nunca deben llegar a SAVE_CONFIG. */
+static int perfil_abierto(int id) {
+    char o[60], b[100]; snprintf(o, sizeof o, "GET_NETWORK %d key_mgmt", id);
+    return wpa(o, b, sizeof b) > 0 && !strncmp(b, "NONE", 4);
+}
+static void purgar_abiertos(int salvo) { /* quita todos los perfiles abiertos (menos "salvo") */
+    static char g[4096], c[4096]; char o[60], b[100];
+    if (wpa("LIST_NETWORKS", g, sizeof g) <= 0) return;
+    snprintf(c, sizeof c, "%s", g);
+    char *sp; for (char *l = strtok_r(c, "\n", &sp); l; l = strtok_r(NULL, "\n", &sp)) {
+        if (!(*l >= '0' && *l <= '9')) continue; int id = atoi(l);
+        if (id != salvo && perfil_abierto(id)) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", id); wpa(o, b, sizeof b); }
+    }
+}
+static void guardar_config(void) { char b[100]; purgar_abiertos(-1); wpa("SAVE_CONFIG", b, sizeof b); }
 
 static int nivel(int dbm) { return dbm > -55 ? 4 : dbm > -67 ? 3 : dbm > -78 ? 2 : 1; }
 
 static void leer(void) {
-    static char b[16384]; fase[0] = ip[0] = essid[0] = 0;
+    static char b[16384]; fase[0] = ip[0] = essid[0] = keym[0] = bssid_st[0] = 0;
     encendido = wpa("STATUS", b, sizeof b) >= 0;
     nredes = 0; if (!encendido) return;
     for (char *l = strtok(b, "\n"); l; l = strtok(NULL, "\n")) {
         if (!strncmp(l, "wpa_state=", 10)) snprintf(fase, sizeof fase, "%s", l + 10);
         else if (!strncmp(l, "ip_address=", 11)) snprintf(ip, sizeof ip, "%s", l + 11);
         else if (!strncmp(l, "ssid=", 5)) hexdec(l + 5, essid, sizeof essid);
+        else if (!strncmp(l, "key_mgmt=", 9)) snprintf(keym, sizeof keym, "%s", l + 9);
+        else if (!strncmp(l, "bssid=", 6)) snprintf(bssid_st, sizeof bssid_st, "%s", l + 6);
     }
-    static char g[8192]; static char ids[40][2][80]; int ng = 0;
+    int activa_abierta = !strcmp(fase, "COMPLETED") && !strcmp(keym, "NONE");
+    static char g[8192]; static char ids[40][2][80]; static int abierta[40]; int ng = 0;
     if (wpa("LIST_NETWORKS", g, sizeof g) > 0) {
         char *sp; for (char *l = strtok_r(g, "\n", &sp); l; l = strtok_r(NULL, "\n", &sp)) {
             char *id = l, *t1 = strchr(l, '\t'); if (!t1 || !(*id >= '0' && *id <= '9')) continue; *t1++ = 0;
             char *t2 = strchr(t1, '\t'); if (t2) *t2 = 0;
-            if (ng < 40) { snprintf(ids[ng][0], 80, "%s", id); hexdec(t1, ids[ng][1], 80); ng++; }
+            char ss[80]; hexdec(t1, ss, sizeof ss); int n = atoi(id), ab = perfil_abierto(n);
+            /* un perfil abierto solo se conserva mientras esta en uso: si no, se borra solo (nunca se une sin que lo pidan) */
+            if (ab && !(en_intento && intento.id == n) && !(activa_abierta && !strcmp(ss, essid))) { char o[60], bb[100]; snprintf(o, sizeof o, "REMOVE_NETWORK %d", n); wpa(o, bb, sizeof bb); continue; }
+            if (ng < 40) { snprintf(ids[ng][0], 80, "%s", id); snprintf(ids[ng][1], 80, "%s", ss); abierta[ng] = ab; ng++; }
         }
     }
     if (wpa("SCAN_RESULTS", b, sizeof b) <= 0) return;
@@ -66,14 +89,18 @@ static void leer(void) {
         char *t[5], *p = l; int k = 0; t[0] = p;
         while (k < 4 && (p = strchr(p, '\t'))) { *p++ = 0; t[++k] = p; }
         if (k < 4) continue;
-        Red r; memset(&r, 0, sizeof r); hexdec(t[4], r.ssid, sizeof r.ssid); r.dbm = atoi(t[2]); snprintf(r.marcas, sizeof r.marcas, "%s", t[3]);
+        Red r; memset(&r, 0, sizeof r); hexdec(t[4], r.ssid, sizeof r.ssid); r.dbm = atoi(t[2]); snprintf(r.marcas, sizeof r.marcas, "%s", t[3]); snprintf(r.bssid, sizeof r.bssid, "%s", t[0]);
         if (!r.ssid[0] || r.ssid[0] < 32 || !strncmp(r.ssid, "NVRAM WARNING", 13)) continue;
         r.clave = strstr(r.marcas, "WPA") || strstr(r.marcas, "RSN") || strstr(r.marcas, "SAE") || strstr(r.marcas, "WEP");
-        r.id = -1; if (r.clave) for (int i = 0; i < ng; i++) if (!strcmp(ids[i][1], r.ssid)) { r.guardada = 1; r.id = atoi(ids[i][0]); }
-        r.conectada = !strcmp(fase, "COMPLETED") && !strcmp(r.ssid, essid);
+        r.id = -1; /* un perfil guardado solo se asocia si coinciden SSID y tipo de seguridad */
+        for (int i = 0; i < ng; i++) if (!strcmp(ids[i][1], r.ssid) && abierta[i] == !r.clave) { r.guardada = 1; r.id = atoi(ids[i][0]); }
+        /* conectada: SSID, tipo de seguridad (key_mgmt) y, si se conoce, el BSSID del STATUS */
+        r.conectada = !strcmp(fase, "COMPLETED") && !strcmp(r.ssid, essid) && (!strcmp(keym, "NONE") == !r.clave);
         int dup = -1; /* misma red = mismo SSID y mismo tipo de seguridad: una abierta nunca reemplaza a una protegida */
         for (int i = 0; i < nredes; i++) if (!strcmp(redes[i].ssid, r.ssid) && redes[i].clave == r.clave) dup = i;
-        if (dup >= 0) { if (redes[dup].dbm < r.dbm) redes[dup] = r; continue; }
+        if (dup >= 0) { /* entre varios AP de la misma red se queda el que esta en uso, o el de mas senal */
+            int uso_nuevo = bssid_st[0] && !strcasecmp(r.bssid, bssid_st), uso_viejo = bssid_st[0] && !strcasecmp(redes[dup].bssid, bssid_st);
+            if (uso_nuevo || (!uso_viejo && redes[dup].dbm < r.dbm)) redes[dup] = r; continue; }
         if (nredes < 40) redes[nredes++] = r;
     }
     for (int i = 0; i < nredes; i++) for (int j = i + 1; j < nredes; j++) {
@@ -100,7 +127,7 @@ static void conectar(Red *r, const char *clave) {
 }
 static Red elegida;
 static void clave_ok(const char *c) { if (strlen(c) < 8 || strlen(c) > 63) { aviso_w("La clave tiene entre 8 y 63 caracteres"); return; } conectar(&elegida, c); }
-static void olvidar_si(void) { char o[60], b[100]; snprintf(o, sizeof o, "REMOVE_NETWORK %d", elegida.id); wpa(o, b, sizeof b); wpa("SAVE_CONFIG", b, sizeof b); leer(); }
+static void olvidar_si(void) { char o[60], b[100]; snprintf(o, sizeof o, "REMOVE_NETWORK %d", elegida.id); wpa(o, b, sizeof b); guardar_config(); leer(); }
 static void conectar_guardada(void) { conectar(&elegida, NULL); }
 static void conectar_abierta(void) { conectar(&elegida, NULL); }
 
@@ -144,7 +171,7 @@ static void w_tocar(int x, int y) {
     int i = (y - 176 + desp.off) / RH; if (i < 0 || i >= nredes) return;
     Red *r = &redes[i]; elegida = *r;
     if (r->guardada) {
-        if (r->conectada) ui_confirmar("Estás conectado a esta red. ¿Olvidarla?", "Olvidar", olvidar_si);
+        if (r->conectada) ui_confirmar(r->clave ? "Estás conectado a esta red. ¿Olvidarla?" : "Conectado a una red abierta. ¿Desconectar y olvidarla?", r->clave ? "Olvidar" : "Desconectar", olvidar_si);
         else ui_confirmar("Red guardada: ¿conectar?", "Conectar", conectar_guardada);
     } else if (strstr(r->marcas, "WEP") || (strstr(r->marcas, "EAP") && !strstr(r->marcas, "PSK"))) aviso_w("Ese tipo de red no está soportado");
     else if (strstr(r->marcas, "SAE") && !strstr(r->marcas, "PSK")) aviso_w("Esa red exige WPA3 y la tablet no lo soporta");
@@ -165,7 +192,7 @@ static void w_reloj(void) {
         if (en_intento) {
             n_intento++;
             if (!strcmp(fase, "COMPLETED") && !strcmp(essid, intento.ssid) && (ip[0] || n_intento > 10)) {
-                en_intento = 0; wpa("ENABLE_NETWORK all", b, sizeof b); if (intento.clave) wpa("SAVE_CONFIG", b, sizeof b); /* las redes abiertas no se guardan */
+                en_intento = 0; wpa("ENABLE_NETWORK all", b, sizeof b); if (intento.clave) guardar_config(); /* las abiertas no se guardan: guardar_config tambien borra sus perfiles */
                 if (!ip[0]) aviso_w("Conectó, pero el router no dio dirección");
             } else if (n_intento > 14) {
                 en_intento = 0; char o[60]; if (intento_nueva) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", intento.id); wpa(o, b, sizeof b); }

@@ -15,7 +15,7 @@ Referencia: `ffmpeg -f lavfi -i testsrc=size=640x360:rate=30 -t 5 -pix_fmt yuv42
 y `ffmpeg -i t.h264 -f rawvideo -pix_fmt yuv420p ref.yuv`.
 
 ## Qué hubo que resolver
-- `nVersion` de las cabeceras OMX = 1.0.0.0 (con 1.1 falla); pila de hilos de 4 MiB (`pthread_setattr_default_np`, musl da 128 KiB).
+- `nVersion` de las cabeceras OMX = versión 1.0 (campos mayor.menor.revisión.paso; con 1.1 falla); pila de hilos de 4 MiB (`pthread_setattr_default_np`, musl da 128 KiB).
 - **Crash en PortDisable (SIGSEGV en libMtkOmxVdecEx.so)**: era una carrera. Tras `OMX_EventPortSettingsChanged`
   no hay que llamar a FreeBuffer enseguida: hay que esperar a que el componente devuelva (flush) todos los buffers
   de salida (~0.1 s), y entonces PortDisable → FreeBuffer → PortEnable → AllocateBuffer(count nuevo) → Fill. Con eso, 0 crashes en >15 ejecuciones.

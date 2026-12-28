@@ -71,6 +71,7 @@ void wifi_vigilar(void);                 /* limpia perfiles WiFi abiertos que ya
 void wifi_cerrar(void);
 void musica_abrir(int audiolibros);
 void musica_tick(void);                  /* cada segundo desde el bucle principal (temporizador de sueno) */
+int musica_volumen(int d);              /* cambia el volumen de la musica (+-) y devuelve el nuevo */
 void teclado_abrir(const char *titulo, const char *inicial, int clave, void (*ok)(const char *), void (*cancelar)(void));
 void abrir_ruta_externa(const char *que);   /* navegador | archivos | terminal */
 void apagar(const char *orden);             /* apagar | reiniciar */

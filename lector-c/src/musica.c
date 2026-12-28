@@ -129,6 +129,7 @@ static void saltar(int d) {
 static void buscar_rel(int s) { char c[100]; snprintf(c, sizeof c, "[\"seek\",%d,\"relative\"]", s); orden(c); pos += s; if (pos < 0) pos = 0; }
 static void buscar_abs(double f) { if (dur <= 0) return; char c[100]; snprintf(c, sizeof c, "[\"seek\",%.1f,\"absolute\"]", f * dur); orden(c); pos = f * dur; }
 static void volumen(int d) { vol += d; if (vol < 0) vol = 0; if (vol > 100) vol = 100; char c[100]; snprintf(c, sizeof c, "[\"set_property\",\"volume\",%d]", vol); orden(c); }
+int musica_volumen(int d) { volumen(d); return vol; }
 
 /* ---------- pistas guardadas (sin depender de la lista que se esta viendo) ---------- */
 typedef struct { char ruta[700], nombre[200]; double pos, dur; } Guardada;

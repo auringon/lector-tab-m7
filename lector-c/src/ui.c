@@ -463,8 +463,10 @@ static void teclas_fisicas(void) {
     while ((n = read(kb_fd, e, sizeof e)) > 0)
         for (int i = 0; i < n / (int)sizeof e[0]; i++) {
             if (e[i].type != EV_KEY || e[i].value != 1 || access("/run/tableta/dormido", F_OK) == 0) continue;
-            unsigned long k = e[i].code == KEY_VOLUMEDOWN ? XK_Next : e[i].code == KEY_VOLUMEUP ? XK_Prior : 0;
-            if (k && actual->tecla) { actual->tecla(k); pendiente = 1; }
+            int arriba = e[i].code == KEY_VOLUMEUP;
+            if (e[i].code != KEY_VOLUMEUP && e[i].code != KEY_VOLUMEDOWN) continue;
+            if (actual == &P_leer) { actual->tecla(arriba ? XK_Prior : XK_Next); pendiente = 1; }
+            else { char m[40]; snprintf(m, sizeof m, "Volumen %d %%", musica_volumen(arriba ? 10 : -10)); ui_mensaje(m); pendiente = 1; }
         }
 #endif
 }

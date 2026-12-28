@@ -16,3 +16,23 @@ Notas honestas:
 - No se midió batería: con USB conectado la tableta carga y el contador no sirve.
 
 Limpieza de esta ronda: repo de 518 a 508 archivos (scripts viejos y respaldos fuera), paquetes sobrantes quitados de la tableta (tmux, xinput, xrandr, xset), fuentes de C ya no se copian a la tableta.
+
+## Arranque: de 28 s a 12 s (28-12-2026)
+
+`dmesg | grep BOOTPROF` mostró dónde se iba el tiempo (segundos desde el encendido):
+
+| Etapa | Antes | Después |
+|---|---|---|
+| Kernel + primera etapa de init de Android | 5,0 | 5,0 (no se toca: está en boot.img/system) |
+| Montaje de particiones (`Mount_START`→`Mount_END`) | **16,5** (fsck.f2fs de userdata en cada arranque) | **0,5** |
+| post-fs → boot de init | 3,7 | 3,7 |
+| Lector a la vista (`lector-lanzado`) | 28,0 | **11,9** |
+
+Causa: el chroot de Alpine (procesos + montajes de la misma partición userdata en `/data/linux/alpine`) dejaba `/data` ocupado al apagar. Android no podía desmontarlo, quedaba "sucio" y el siguiente arranque corría `fsck.f2fs` completo (16 s) con cualquier reinicio (`adb reboot`, menú de apagado, Reiniciar).
+
+Arreglo (dos capas):
+- `tableta limpiar` (C, `t_arranque.c`): mata los procesos del chroot, sincroniza y desmonta todo lo que cuelga de `/data/linux/alpine`. Lo llama el propio "Apagar/Reiniciar" de la tableta.
+- `on shutdown` en `/system/etc/init/lector.rc` (`tablet/arranque/instala-limpieza.sh`, reversible con `revertir`): lo ejecuta init antes de apagar aunque el reinicio venga de afuera (`adb reboot`, botón de encendido largo).
+
+Verificado: tras el cambio `Mount_END` queda en ~6,1 s con `adb reboot` y con Reiniciar desde la pantalla. Un apagón brusco (batería agotada, corte) sigue dejando el fsck una vez.
+Lo que queda de Android (~10 s antes de que arranque nuestro código) es kernel, primera etapa de init y `post-fs`; tocarlo exige modificar boot.img o la partición system.

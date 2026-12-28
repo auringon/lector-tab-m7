@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <signal.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -210,6 +211,41 @@ static void wifi_encender(void) {
   marca("wifi-listo");
 }
 
+
+/* Cierre limpio: sin procesos ni montajes de Alpine /data se desmonta bien y el proximo arranque no hace fsck de 16 s
+   (Android arrancaba el fsck.f2fs de userdata cada vez porque el chroot dejaba /data ocupado). */
+static void matar_chroot(int sig) {
+  DIR *d = opendir("/proc"); struct dirent *e; if (!d) return;
+  while ((e = readdir(d))) {
+    int pid = atoi(e->d_name); if (pid <= 1 || pid == getpid()) continue;
+    char l[64], r[256]; snprintf(l, sizeof l, "/proc/%d/root", pid);
+    ssize_t n = readlink(l, r, sizeof r - 1); if (n <= 0) continue; r[n] = 0;
+    if (!strncmp(r, ALPINE, sizeof ALPINE - 1) && (r[sizeof ALPINE - 1] == 0 || r[sizeof ALPINE - 1] == '/')) kill(pid, sig);
+  }
+  closedir(d);
+}
+static int montajes_alpine(char (*v)[300], int max) {
+  FILE *f = fopen("/proc/mounts", "r"); char l[600]; int n = 0; if (!f) return 0;
+  while (fgets(l, sizeof l, f) && n < max) {
+    char *a = strchr(l, ' '); if (!a) continue; a++; char *b = strchr(a, ' '); if (!b) continue; *b = 0;
+    if (!strncmp(a, ALPINE, sizeof ALPINE - 1) && (a[sizeof ALPINE - 1] == 0 || a[sizeof ALPINE - 1] == '/')) snprintf(v[n++], 300, "%s", a);
+  }
+  fclose(f); return n;
+}
+int cmd_limpiar(int argc, char **argv) {
+  (void)argc; (void)argv;
+  matar_chroot(SIGTERM); usleep(300000); matar_chroot(SIGKILL); usleep(200000);
+  sync();
+  static char v[64][300];
+  for (int pasada = 0; pasada < 4; pasada++) {
+    int n = montajes_alpine(v, 64); if (!n) break;
+    for (int i = n - 1; i >= 0; i--) if (umount(v[i]) != 0 && pasada >= 2) umount2(v[i], MNT_DETACH);
+  }
+  sync();
+  printf("limpiar: %d montajes restantes\n", montajes_alpine(v, 64));
+  return 0;
+}
+
 /* Reemplaza a lector.sh. Salida: 0 = apagar/reiniciar en curso, 1 = la sesion termino mal, 2 = no se pudo preparar */
 int cmd_arranque(int argc, char **argv) {
   (void)argc; (void)argv;
@@ -249,6 +285,7 @@ int cmd_arranque(int argc, char **argv) {
   printf("resultado: %s\n", r);
   marca("sesion-terminada");
   nftw("/data/media/0/Libros", dueno, 16, FTW_PHYS);
+  if (!strcmp(r, "apagar") || !strcmp(r, "reiniciar")) cmd_limpiar(0, NULL);
   sync();
   if (!strcmp(r, "apagar")) return propiedad("sys.powerctl", "shutdown") != 0;
   if (!strcmp(r, "reiniciar")) return propiedad("sys.powerctl", "reboot") != 0;

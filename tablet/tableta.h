@@ -7,6 +7,7 @@
 
 int cmd_entrar(int argc, char **argv);   /* t_arranque.c */
 int cmd_arranque(int argc, char **argv);
+int cmd_limpiar(int argc, char **argv);  /* cierre limpio: mata el chroot y desmonta Alpine */
 int cmd_sesion(int argc, char **argv);   /* t_sesion.c */
 int cmd_red(int argc, char **argv);      /* t_red.c */
 int cmd_red_evento(int argc, char **argv);

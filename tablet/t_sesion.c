@@ -1,0 +1,172 @@
+/* Dentro de Alpine: reemplaza a sesion.sh y abrir-lector.sh (Xorg + botones + IceWM + KOReader). */
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/inotify.h>
+#include <sys/signalfd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include "tableta.h"
+
+static pid_t kx, kb, ki, kk;   /* Xorg, botones, icewm, KOReader */
+static int estado_kk;
+
+/* lanza un programa con salida a un archivo; devuelve el pid */
+static pid_t lanzar_en(char *const argv[], const char *salida) {
+  pid_t p = fork();
+  if (p != 0) return p;
+  int fd = open(salida ? salida : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+  if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
+  int n = open("/dev/null", O_RDONLY);
+  if (n >= 0) { dup2(n, 0); if (n > 2) close(n); }
+  execvp(argv[0], argv);
+  _exit(127);
+}
+
+static void esperar_listo(const char *ruta, int veces, int ms) {
+  for (int i = 0; i < veces && access(ruta, F_OK) != 0; i++) dormir_ms(ms);
+}
+
+static void aviso_pan(void) {
+  int f = open("/tmp/pan", O_RDWR | O_NONBLOCK);
+  if (f >= 0) { if (write(f, "x", 1) < 0) ; close(f); }
+}
+
+/* abrir-lector.sh: logo en pantalla y KOReader al frente (dibuja directo en la pantalla) */
+static pid_t abrir_lector(void) {
+  close(open("/tmp/directo", O_CREAT | O_WRONLY, 0666));
+  dormir_ms(50);
+  int r = open("/root/abriendo.raw", O_RDONLY), f = open("/dev/fb0", O_WRONLY);
+  if (r >= 0 && f >= 0) {
+    static char b[65536];
+    ssize_t n;
+    while ((n = read(r, b, sizeof b)) > 0) if (write(f, b, n) != n) break;
+  }
+  if (r >= 0) close(r);
+  if (f >= 0) close(f);
+  aviso_pan();
+  pid_t p = fork();
+  if (p != 0) return p;
+  setenv("SDL_FULLSCREEN", "1", 1); setenv("SDL_VIDEO_DRIVER", "x11", 1);
+  setenv("SDL_RENDER_DRIVER", "software", 1); setenv("KO_TABLETA", "1", 1);
+  setenv("LC_ALL", "en_US.UTF-8", 1); setenv("KO_MULTIUSER", "1", 1);
+  if (chdir("/opt/koreader/lib/koreader") < 0) _exit(127);
+  int fd = open("/root/ko.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+  if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
+  execl("./reader.lua", "reader.lua", (char *)NULL);
+  _exit(127);
+}
+
+static void lanzar_icewm(void) {
+  char *a[] = { "icewm", NULL };
+  ki = lanzar_en(a, "/root/icewm.txt");
+}
+
+static void parar(pid_t p, int ms) {
+  if (p <= 0) return;
+  kill(p, SIGTERM);
+  for (int i = 0; i < ms / 50; i++) { if (waitpid(p, NULL, WNOHANG) == p || kill(p, 0) < 0) return; dormir_ms(50); }
+}
+
+int cmd_sesion(int argc, char **argv) {
+  (void)argc; (void)argv;
+  char res[64] = "falla";
+  sethostname("tableta", 7);
+  if (chdir("/root") < 0) perror("chdir");
+  setenv("TZ", "<-03>3", 1); setenv("LANG", "es_ES.UTF-8", 1); setenv("XDG_RUNTIME_DIR", "/tmp/run", 1);
+  mkdir("/tmp/run", 0700);
+  unlink("/tmp/pedido"); unlink("/tmp/directo"); unlink("/tmp/.X0-lock"); unlink("/tmp/.X11-unix/X0");
+  unlink("/dev/input/tactil"); unlink("/tmp/pan");
+  mkfifo("/tmp/pan", 0666);
+  { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
+  /* con 1 GB, matar el navegador/mpv a tiempo antes de que el sistema se congele */
+  if (!pid_de("earlyoom")) {
+    char *a[] = { "earlyoom", "-m", "6", "-s", "30", "-r", "0", "--prefer", "(badwolf|WebKit|mpv|xterm)",
+                  "--avoid", "(luajit|Xorg|cage|icewm)", NULL };
+    lanzar_en(a, "/root/earlyoom.txt");
+  }
+  { char *a[] = { "/root/papel", NULL }; pid_t p = lanzar_en(a, "/root/papel.txt"); waitpid(p, NULL, 0); } /* tono papel */
+  { FILE *f = fopen("/root/.brillo", "r"); char b[32];
+    if (f) { if (fgets(b, sizeof b, f) && b[0] > ' ') escribir("/sys/class/leds/lcd-backlight/brightness", b); fclose(f); } }
+  { char *a[] = { "/root/botones", getenv("REPOSO") ? getenv("REPOSO") : "600", NULL }; kb = lanzar_en(a, "/root/botones.txt"); }
+  esperar_listo("/dev/input/tactil", 20, 200);
+  {
+    char *a[] = { "/usr/libexec/Xorg", ":0", "vt7", "-nocursor", "-noreset", "-sharevts", "-novtswitch", "-keeptty",
+                  "-nolisten", "tcp", "-config", "/root/xorg.conf", "-logfile", "/root/xorg.log", NULL };
+    setenv("LD_PRELOAD", "/root/novt.so", 1);
+    kx = lanzar_en(a, "/root/xorg.out");
+    unsetenv("LD_PRELOAD");
+  }
+  setenv("DISPLAY", ":0", 1);
+  esperar_listo("/tmp/.X11-unix/X0", 100, 100);
+  if (access("/etc/wifi/apagado", F_OK) != 0) { char *a[] = { "/root/tableta", "red", "si", NULL }; lanzar_en(a, "/root/red.txt"); }
+  { char *a[] = { "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(a, 1); }
+  lanzar_icewm();
+  if (access("/root/.config/koreader/.tablet-5", F_OK) != 0) {
+    char *a[] = { "/bin/sh", "-c", "cd /opt/koreader/lib/koreader && ./luajit /root/preajustes.lua", NULL };
+    pid_t p = lanzar_en(a, "/root/preajustes.txt");
+    waitpid(p, NULL, 0);
+  }
+
+  sigset_t m;
+  sigemptyset(&m); sigaddset(&m, SIGCHLD);
+  sigprocmask(SIG_BLOCK, &m, NULL);
+  int sf = signalfd(-1, &m, SFD_CLOEXEC);
+  int in = inotify_init1(IN_CLOEXEC);
+  inotify_add_watch(in, "/tmp", IN_CLOSE_WRITE | IN_MOVED_TO);
+
+  int fallas = 0;
+  long icewm_en = 0; /* instante para relanzar icewm; 0 = nada pendiente */
+  while (fallas < 3) {
+    long t0 = uptime_ms();
+    kk = abrir_lector();
+    int pedido = 0;
+    for (;;) {
+      /* eventos pendientes */
+      int w;
+      pid_t q;
+      while ((q = waitpid(-1, &w, WNOHANG)) > 0) {
+        if (q == kk) { kk = 0; estado_kk = w; }
+        else if (q == kx) kx = 0;
+        else if (q == ki) { ki = 0; icewm_en = uptime_ms() + 1000; }
+        else if (q == kb) kb = 0;
+      }
+      if (icewm_en && kx && uptime_ms() >= icewm_en) { icewm_en = 0; lanzar_icewm(); }
+      FILE *f = fopen("/tmp/pedido", "r");
+      if (f) {
+        char b[64] = "";
+        if (fgets(b, sizeof b, f) && b[0] > ' ') { b[strcspn(b, "\r\n")] = 0; strcpy(res, b); pedido = 1; }
+        fclose(f);
+      }
+      if (pedido || !kk || !kx) break;
+      long espera = icewm_en ? icewm_en - uptime_ms() : -1;
+      if (icewm_en && espera < 0) espera = 0;
+      struct pollfd pf[2] = { { sf, POLLIN, 0 }, { in, POLLIN, 0 } };
+      if (poll(pf, 2, espera) > 0) {
+        char b[4096];
+        if (pf[0].revents & POLLIN) { struct signalfd_siginfo si; if (read(sf, &si, sizeof si) < 0) ; }
+        if (pf[1].revents & POLLIN) { if (read(in, b, sizeof b) < 0) ; }
+      }
+    }
+    if (pedido) { parar(kk, 2000); kk = 0; break; }
+    if (!kx) break;
+    if (kk) { parar(kk, 2000); kk = 0; }
+    if (WIFEXITED(estado_kk) && WEXITSTATUS(estado_kk) == 85) continue; /* KOReader pidio reiniciarse */
+    if (uptime_ms() - t0 < 20000) fallas++; else fallas = 0;
+  }
+  { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
+  if (kb > 0) kill(kb, SIGTERM);
+  if (kx > 0) kill(kx, SIGTERM);
+  dormir_ms(1000);
+  sync();
+  char r2[80];
+  snprintf(r2, sizeof r2, "%s\n", res);
+  int fd = open("/root/resultado", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+  if (fd >= 0) { if (write(fd, r2, strlen(r2)) < 0) ; close(fd); }
+  return 0;
+}

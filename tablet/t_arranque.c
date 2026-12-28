@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <sys/time.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -25,10 +26,14 @@ static int propiedad(const char *k, const char *v) {
   uint32_t cmd = 0x00020001, kl = strlen(k), vl = strlen(v);
   int32_t r = -1;
   if (s < 0) return -1;
+  struct timeval tv = { 2, 0 };
+  if (setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv) ||
+      setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv)) { close(s); return -1; }
   strcpy(a.sun_path, "/dev/socket/property_service");
   if (connect(s, (void *)&a, sizeof a) == 0 &&
-      write(s, &cmd, 4) == 4 && write(s, &kl, 4) == 4 && write(s, k, kl) == (ssize_t)kl &&
-      write(s, &vl, 4) == 4 && write(s, v, vl) == (ssize_t)vl)
+      send(s, &cmd, 4, MSG_NOSIGNAL) == 4 && send(s, &kl, 4, MSG_NOSIGNAL) == 4 &&
+      send(s, k, kl, MSG_NOSIGNAL) == (ssize_t)kl && send(s, &vl, 4, MSG_NOSIGNAL) == 4 &&
+      send(s, v, vl, MSG_NOSIGNAL) == (ssize_t)vl)
     if (read(s, &r, 4) != 4) r = -1;
   close(s);
   return r;
@@ -245,7 +250,7 @@ int cmd_arranque(int argc, char **argv) {
   marca("sesion-terminada");
   nftw("/data/media/0/Libros", dueno, 16, FTW_PHYS);
   sync();
-  if (!strcmp(r, "apagar")) { propiedad("sys.powerctl", "shutdown"); return 0; }
-  if (!strcmp(r, "reiniciar")) { propiedad("sys.powerctl", "reboot"); return 0; }
+  if (!strcmp(r, "apagar")) return propiedad("sys.powerctl", "shutdown") != 0;
+  if (!strcmp(r, "reiniciar")) return propiedad("sys.powerctl", "reboot") != 0;
   return 1; /* lector-arranque.sh reintenta */
 }

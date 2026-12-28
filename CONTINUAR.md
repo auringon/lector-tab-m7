@@ -69,4 +69,5 @@ Falta: `ventana.sh`/`abrir.sh`/`paquetes.sh` (otro frente) y probar un reinicio 
 - doas: `permit persist :wheel as root` (pide clave). La clave de emax NO esta en el repo: `~/respaldos-tablet/emax-clave-tableta.txt` (PC, modo 600). Acceso root de emergencia: `adb root`/`adb shell`.
 - earlyoom `-m 8,4 -s 100,100` prefiere solo badwolf/WebKit; `/tmp` del chroot tmpfs 128 MiB nosuid,nodev.
 - Sesion (t_sesion.c): rota logs >256 KiB cada 30 s, relanza earlyoom; si mueren Xorg o botones la sesion termina como "falla" (lo relanza lector-arranque).
-- `/root/.usar-lector-c` activa lector-c (sin la marca arranca KOReader). Marcas de tiempo `T <ms> etapa ram=` en /data/linux/lector.txt.
+- `/root/.usar-lector-c` activa lector-c (sin la marca arranca KOReader). Si lector-c termina tres veces seguidas antes de cumplir 20 s por intento, la sesion ignora la marca y abre KOReader. La proxima sesion vuelve a intentar lector-c. Ver [recuperacion](tablet/LEEME.md).
+- Marcas de tiempo `T <ms> etapa ram=` en /data/linux/lector.txt.

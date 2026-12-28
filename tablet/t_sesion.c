@@ -19,6 +19,7 @@ static int estado_kk;
 /* lanza un programa con salida a un archivo; devuelve el pid */
 static pid_t lanzar_en(char *const argv[], const char *salida) {
   pid_t p = fork();
+  if (p < 0) perror(argv[0]);
   if (p != 0) return p;
   int fd = open(salida ? salida : "/dev/null", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0600); /* O_APPEND: rotar_logs puede truncar sin dejar huecos */
   if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); if (fd > 2) close(fd); }
@@ -28,8 +29,9 @@ static pid_t lanzar_en(char *const argv[], const char *salida) {
   _exit(127);
 }
 
-static void esperar_listo(const char *ruta, int veces, int ms) {
+static int esperar_listo(const char *ruta, int veces, int ms) {
   for (int i = 0; i < veces && access(ruta, F_OK) != 0; i++) dormir_ms(ms);
+  return access(ruta, F_OK) == 0;
 }
 
 static void aviso_pan(void) {
@@ -38,8 +40,8 @@ static void aviso_pan(void) {
 }
 
 /* abrir-lector.sh: logo en pantalla y KOReader al frente (dibuja directo en la pantalla) */
-static pid_t abrir_lector(void) {
-  if (access("/root/.usar-lector-c", F_OK) == 0 && access("/root/lector-c/lector-c", X_OK) == 0) {
+static pid_t abrir_lector(int nativo) {
+  if (nativo) {
     /* lector nativo: es un cliente X normal (Xorg + novt copian a la pantalla), no usa el modo directo */
     unlink("/run/tableta/directo");
     aviso_pan();
@@ -130,13 +132,13 @@ int cmd_sesion(int argc, char **argv) {
   unlink("/dev/input/tactil"); unlink("/run/tableta/pan");
   mkfifo("/run/tableta/pan", 0600);
   { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
-  { int viejo = pid_de("earlyoom"); if (viejo) { kill(viejo, SIGTERM); dormir_ms(100); } } /* relanzar con los umbrales actuales */
+  { int viejo = pid_de("earlyoom"); if (viejo > 0) { kill(viejo, SIGTERM); dormir_ms(100); } } /* relanzar con los umbrales actuales */
   lanzar_earlyoom();
-  { char *a[] = { "/root/papel", NULL }; pid_t p = lanzar_en(a, "/root/papel.txt"); waitpid(p, NULL, 0); } /* tono papel */
+  { char *a[] = { "/root/papel", NULL }; lanzar_en(a, "/root/papel.txt"); } /* tono papel en paralelo */
   { FILE *f = fopen("/root/.brillo", "r"); char b[32];
     if (f) { if (fgets(b, sizeof b, f) && b[0] > ' ') escribir("/sys/class/leds/lcd-backlight/brightness", b); fclose(f); } }
   { char *a[] = { "/root/botones", getenv("REPOSO") ? getenv("REPOSO") : "600", NULL }; kb = lanzar_en(a, "/root/botones.txt"); }
-  esperar_listo("/dev/input/tactil", 20, 200);
+  if (kb <= 0 || !esperar_listo("/dev/input/tactil", 20, 200)) goto cerrar;
   {
     char *a[] = { "/usr/libexec/Xorg", ":0", "vt7", "-nocursor", "-noreset", "-sharevts", "-novtswitch", "-keeptty",
                   "-nolisten", "tcp", "-config", "/root/xorg.conf", "-logfile", "/root/xorg.log", NULL };
@@ -145,15 +147,15 @@ int cmd_sesion(int argc, char **argv) {
     unsetenv("LD_PRELOAD");
   }
   setenv("DISPLAY", ":0", 1);
-  esperar_listo("/tmp/.X11-unix/X0", 100, 100);
+  if (kx <= 0 || !esperar_listo("/tmp/.X11-unix/X0", 100, 100)) goto cerrar;
   marca("xorg-listo");
   if (access("/etc/wifi/apagado", F_OK) != 0) { char *a[] = { "/root/tableta", "red", "si", NULL }; lanzar_en(a, "/root/red.txt"); }
-  { char *a[] = { "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(a, 1); }
+  { char *a[] = { "timeout", "-k", "1", "5", "xrdb", "-nocpp", "-merge", "/root/.Xresources", NULL }; lanzar(a, 1); }
   lanzar_icewm();
   if (access("/root/.config/koreader/.tablet-5", F_OK) != 0) {
-    char *a[] = { "/bin/sh", "-c", "cd /opt/koreader/lib/koreader && ./luajit /root/preajustes.lua", NULL };
+    char *a[] = { "timeout", "-k", "1", "10", "/bin/sh", "-c", "cd /opt/koreader/lib/koreader && exec ./luajit /root/preajustes.lua", NULL };
     pid_t p = lanzar_en(a, "/root/preajustes.txt");
-    waitpid(p, NULL, 0);
+    if (p > 0) waitpid(p, NULL, 0);
   }
 
   sigset_t m;
@@ -163,12 +165,19 @@ int cmd_sesion(int argc, char **argv) {
   int in = inotify_init1(IN_CLOEXEC);
   inotify_add_watch(in, CONTROL, IN_CLOSE_WRITE | IN_MOVED_TO);
 
-  int fallas = 0;
+  int fallas = 0, respaldo = 0, nativo = 0;
   long tic = 0;
-  long icewm_en = 0; /* instante para relanzar icewm; 0 = nada pendiente */
+  long icewm_en = ki > 0 ? 0 : uptime_ms() + 1000; /* 0 = nada pendiente */
   while (fallas < 3) {
+    int usar_c = !respaldo && !access("/root/.usar-lector-c", F_OK) && !access("/root/lector-c/lector-c", X_OK);
+    if (usar_c != nativo) fallas = 0;
+    nativo = usar_c;
+    for (int i = 0; (kk = abrir_lector(nativo)) <= 0; i++) {
+      perror("fork lector");
+      if (i == 2) goto cerrar;
+      dormir_ms(500);
+    }
     long t0 = uptime_ms();
-    kk = abrir_lector();
     marca("lector-lanzado");
     int pedido = 0;
     for (;;) {
@@ -181,7 +190,10 @@ int cmd_sesion(int argc, char **argv) {
         else if (q == ki) { ki = 0; icewm_en = uptime_ms() + 1000; }
         else if (q == kb) kb = 0;
       }
-      if (icewm_en && kx && uptime_ms() >= icewm_en) { icewm_en = 0; lanzar_icewm(); }
+      if (icewm_en && kx > 0 && uptime_ms() >= icewm_en) {
+        lanzar_icewm();
+        icewm_en = ki > 0 ? 0 : uptime_ms() + 1000;
+      }
       FILE *f = fopen("/run/tableta/pedido", "r");
       if (f) {
         char b[64] = "";
@@ -190,7 +202,7 @@ int cmd_sesion(int argc, char **argv) {
       }
       /* vigilancia cada 30 s: rota logs y relanza earlyoom si murio */
       if (uptime_ms() >= tic) { tic = uptime_ms() + 30000; rotar_logs(); if (!pid_de("earlyoom")) lanzar_earlyoom(); }
-      if (pedido || !kk || !kx || !kb) break;
+      if (pedido || kk <= 0 || kx <= 0 || kb <= 0) break;
       long espera = tic - uptime_ms();
       if (icewm_en && icewm_en - uptime_ms() < espera) espera = icewm_en - uptime_ms();
       if (espera < 0) espera = 0;
@@ -202,12 +214,18 @@ int cmd_sesion(int argc, char **argv) {
       }
     }
     if (pedido) { parar(kk, 2000); kk = 0; break; }
-    if (kk) { parar(kk, 2000); kk = 0; }
-    if (!kx || !kb) break; /* Xorg o botones murieron: la sesion termina como "falla" y lector-arranque la relanza entera */
+    if (kk > 0) { parar(kk, 2000); kk = 0; }
+    if (kx <= 0 || kb <= 0) break; /* Xorg o botones murieron: la sesion termina como "falla" y lector-arranque la relanza entera */
 
-    if (WIFEXITED(estado_kk) && WEXITSTATUS(estado_kk) == 85) continue; /* KOReader pidio reiniciarse */
     if (uptime_ms() - t0 < 20000) fallas++; else fallas = 0;
+    if (!nativo && WIFEXITED(estado_kk) && WEXITSTATUS(estado_kk) == 85) dormir_ms(250);
+    if (nativo && fallas == 3) {
+      /* Ignorar .usar-lector-c solo por esta sesion. KOReader tiene sus propios tres intentos. */
+      respaldo = 1;
+      fallas = 0;
+    }
   }
+cerrar:
   { char *a[] = { "/root/tableta", "musica", "stop", NULL }; lanzar(a, 1); }
   if (kb > 0) kill(kb, SIGTERM);
   if (kx > 0) kill(kx, SIGTERM);

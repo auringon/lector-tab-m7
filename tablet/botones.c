@@ -13,6 +13,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
+#include <sys/wait.h>
 #define BR "/sys/class/leds/lcd-backlight/brightness"
 #define RUN(n) "/run/tableta/" n /* carpeta de los archivos de control (root, 0700); un solo lugar para cambiarla */
 static int kf, tf, dormido, brillo = 150;
@@ -88,7 +89,7 @@ static void tocar(struct input_event *e) {
 static int crear(void) {
   struct uinput_user_dev u; char s[64], q[128]; int ma, mi; DIR *d; struct dirent *x;
   mknod("/dev/uinput", S_IFCHR | 0600, makedev(10, 223));
-  uf = open("/dev/uinput", O_WRONLY | O_NONBLOCK);
+  uf = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
   if (uf < 0) return -1;
   ioctl(uf, UI_SET_EVBIT, EV_KEY); ioctl(uf, UI_SET_KEYBIT, BTN_TOUCH);
   ioctl(uf, UI_SET_EVBIT, EV_ABS); ioctl(uf, UI_SET_ABSBIT, ABS_X); ioctl(uf, UI_SET_ABSBIT, ABS_Y);
@@ -141,15 +142,23 @@ static void dormir(void) {
   dormido = 1; puts("duerme");
 }
 static void despertar(void) {
-  char b[16]; esc("/sys/class/graphics/fb0/blank", "0");
+  char b[16];
+  if (esc("/sys/class/graphics/fb0/blank", "0") != 1) { perror("unblank"); exit(1); }
   int f = open("/dev/fb0", O_RDWR);
   if (f >= 0) {
     struct fb_var_screeninfo v;
     if (!ioctl(f, FBIOGET_VSCREENINFO, &v)) ioctl(f, FBIOPAN_DISPLAY, &v);
     close(f);
   }
-  if (system("/root/papel")) puts("sin tono papel"); /* la tabla gamma puede perderse con la pantalla apagada */
-  usleep(80000); sprintf(b, "%d", brillo); esc(BR, b);
+  /* Reponer la gamma sin esperar al controlador ni acumular hijos si se cuelga. */
+  static pid_t gamma;
+  if (gamma <= 0 || waitpid(gamma, NULL, WNOHANG) == gamma) {
+    gamma = fork();
+    if (gamma < 0) perror("fork papel");
+    if (gamma == 0) { execl("/root/papel", "papel", (char *)NULL); perror("papel"); _exit(127); }
+  }
+  usleep(80000); snprintf(b, sizeof b, "%d", brillo);
+  if (esc(BR, b) != (int)strlen(b) && esc(BR, "150") != 3) { perror("brillo"); exit(1); }
   unlink(RUN("dormido")); dormido = 0; puts("despierta");
   f = open(RUN("pan"), O_WRONLY | O_NONBLOCK); /* que el escritorio muestre lo que cambio durmiendo */
   if (f >= 0) { if (write(f, "x", 1) < 0) perror("pan"); close(f); }
@@ -158,8 +167,8 @@ int main(int c, char **v) {
   long long lim = (c > 1 ? atoi(v[1]) : 600) * 1000LL, ult = ahora(), dos = 0, prox = 0;
   int up = 0, dn = 0, ant = 9;
   setvbuf(stdout, 0, _IOLBF, 0);
-  kf = open("/dev/input/event1", O_RDONLY | O_NONBLOCK);
-  tf = open("/dev/input/event2", O_RDONLY | O_NONBLOCK);
+  kf = open("/dev/input/event1", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+  tf = open("/dev/input/event2", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
   if (kf < 0 || tf < 0) { perror("input"); return 1; }
   unlink(RUN("dormido"));
   if (crear()) { perror("tactil"); return 1; }

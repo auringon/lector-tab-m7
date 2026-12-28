@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/stat.h>
@@ -41,7 +42,7 @@ typedef struct { char ssid[80]; int dbm, clave, guardada, conectada, id; char ma
 static Red redes[40]; static int nredes;
 static char fase[40], ip[40], essid[80], keym[40], bssid_st[24]; static int encendido, tick;
 static Despl desp; static char aviso_txt[100];
-static Red intento; static int en_intento, n_intento, intento_nueva;
+static Red intento; static int en_intento, n_intento, intento_nueva; static time_t intento_t;
 
 /* Perfiles de redes abiertas: solo viven mientras se usan. Nunca deben llegar a SAVE_CONFIG. */
 static int hubo_abierta; /* se creo algun perfil abierto en esta sesion: hay que vigilarlo */
@@ -141,7 +142,7 @@ static void conectar(Red *r, const char *clave) {
         if (!a || !c) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", id); wpa(o, b, sizeof b); aviso_w("No se pudo usar esa clave"); return; }
     }
     snprintf(o, sizeof o, "SELECT_NETWORK %d", id); wpa(o, b, sizeof b);
-    intento = *r; intento.id = id; intento_nueva = nueva; en_intento = 1; n_intento = 0; redibujar();
+    intento = *r; intento.id = id; intento_nueva = nueva; en_intento = 1; n_intento = 0; intento_t = time(NULL); redibujar();
 }
 static Red elegida;
 static void clave_ok(const char *c) { if (strlen(c) < 8 || strlen(c) > 63) { aviso_w("La clave tiene entre 8 y 63 caracteres"); return; } conectar(&elegida, c); }
@@ -225,6 +226,13 @@ static void w_reloj(void) {
 static void w_entrar(void) { char b[100]; leer(); if (encendido) wpa("SCAN", b, sizeof b); tick = 0; desp.off = 0; }
 /* Vigilancia (se llama desde el bucle principal, este o no la pantalla WiFi a la vista) y cierre */
 void wifi_vigilar(void) {
+    if (en_intento && time(NULL) - intento_t > 20) { /* el intento no avanza si no se mira la pantalla WiFi: vence solo */
+        char b[200], o[60]; leer();
+        int conectado = !strcmp(fase, "COMPLETED") && !strcmp(essid, intento.ssid);
+        if (intento_nueva && !conectado) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", intento.id); wpa(o, b, sizeof b); }
+        wpa("ENABLE_NETWORK all", b, sizeof b); en_intento = 0;
+        if (conectado && intento.clave) guardar_config();
+    }
     if (!hubo_abierta || en_intento) return;
     static char b[2048]; int activa = 0;
     if (wpa("STATUS", b, sizeof b) > 0) {

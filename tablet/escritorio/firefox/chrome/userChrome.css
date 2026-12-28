@@ -1,6 +1,0 @@
-/* tablet de 600 px: que entre, y sin adornos */
-:root, #navigator-toolbox, body { min-width: 0 !important; }
-#firefox-view-button, #sidebar-button, #star-button-box, #tracking-protection-icon-container,
-#fxa-toolbar-menu-button, #alltabs-button, .titlebar-buttonbox-container, .titlebar-spacer { display: none !important; }
-/* sin atajos de teclado en los menus: no hay teclado y no entran */
-.subviewbutton[shortcut]::after, .menu-accel { display: none !important; }

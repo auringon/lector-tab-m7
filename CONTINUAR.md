@@ -28,14 +28,24 @@ Este repo es la fuente (`traer.sh` se borró: copiaba desde una carpeta de la PC
 
 ## Pendiente
 
+Requiere al usuario.
+
 - [ ] Escuchar el sonido por el altavoz y con auriculares.
-- [ ] Suspensión real sin cable y vuelta con el botón de encendido.
-- [ ] Botones físicos de volumen (simulados funcionan).
-- [ ] Conectar a otra red con clave y "Olvidar" una red.
-- [ ] Paquetes: "Actualizar lista" y "Actualizar todo".
-- [ ] Apagar desde la interfaz.
-- [ ] Ejecutar un respaldo nuevo en la tableta y verificar la copia. El último respaldo registrado es anterior a Música y Paquetes.
-- [ ] Probar el armado y la instalación desde cero en un entorno de recuperación. [Instalación](README.md#instalación)
+- [ ] Probar la suspensión sin cable y la vuelta con el botón de encendido.
+- [ ] Probar los botones físicos de volumen.
+- [ ] Probar la pantalla táctil con el dedo.
+- [ ] Probar «Apagar» desde la interfaz.
+- [ ] Conectar a una red WiFi nueva con clave y probar «Olvidar».
+- [ ] Probar el armado y la instalación desde cero. [Instalación](README.md#instalación)
+
+### Hecho el 29/12/2026
+
+- Audio: temporizador Dormir de 0, 15, 30 o 45 min y soporte para `.m4b`.
+- Lectura: precarga de página (cambio en 14–29 ms) y caché del índice EPUB (reapertura en 135 ms en la misma sesión de caché). La posición y los marcadores EPUB sobreviven a reinicios.
+- Paquetes: «Actualizar lista» y «Actualizar todo», con la actualización de la lista y el plan de actualización probados.
+- WiFi: acción «Olvidar» y nombres de red escapados.
+- Respaldo: `pc/respaldo.sh` probado.
+- Suspensión a `mem` activa por defecto. La marca `/run/tableta/no-suspender` la desactiva.
 
 ## Compilación y respaldo
 

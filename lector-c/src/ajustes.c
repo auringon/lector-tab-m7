@@ -1,4 +1,4 @@
-/* Ajustes: brillo, tema, sistema (WiFi, almacenamiento, bateria), apagar y volver a KOReader (ver DISENO-UI.md). */
+/* Ajustes: brillo, tema, sistema (WiFi, almacenamiento, bateria), apagar y reiniciar (ver DISENO-UI.md). */
 #include "ui.h"
 #include "doc.h"
 #include <stdio.h>
@@ -46,10 +46,8 @@ static void a_dibujar(void) {
         if (i < 4) g_rect(88, y + 59, 464, 1, T->line);
     }
     boton(24, 832, 552, 56, "Apagar o reiniciar", B_SEC, 0xF011, 0);
-    boton(24, 896, 552, 48, "Volver a KOReader", B_TEXTO, 0, 0);
     nav_dibujar(4);
 }
-static void korea_si(void) { remove("/root/.usar-lector-c"); ui_salir(0); }
 static void a_tocar(int x, int y) {
     if (nav_tocar(x, y)) return;
     if (y >= 140 && y < 250) { double v = (x - 80) / 440.0; if (v < 0) v = 0; if (v > 1) v = 1; est_poner_brillo(1 + (int)(v * 254)); return; }
@@ -65,7 +63,6 @@ static void a_tocar(int x, int y) {
         return;
     }
     if (y >= 832 && y < 888) { menu_energia(); return; }
-    if (y >= 896 && y < 944) ui_dialogo(0xF02D, "¿Volver a KOReader?", "Se reinicia la sesión de lectura.", "Volver", korea_si, NULL, NULL);
 }
 static void a_arr(int x, int y, int dx, int dy, int fase) {
     (void)dx;

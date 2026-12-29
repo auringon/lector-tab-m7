@@ -20,10 +20,9 @@ void epub_prefijo(char prefijo[256], const char *ruta, const char *estilo) {
     char dir[224], revision[192];
     snprintf(dir, sizeof dir, "%s/layout", DIRCONF);
     if (mkdir(dir, 0700) && errno != EEXIST) return;
-    snprintf(revision, sizeof revision, "%llu/%llu/%lld/%lld/%ld/%lld/%ld/%d",
-             (unsigned long long)st.st_dev, (unsigned long long)st.st_ino, (long long)st.st_size,
-             (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec, (long long)st.st_ctim.tv_sec,
-             st.st_ctim.tv_nsec, getenv("LECTOR_SIN_CSS_DOC") != NULL);
+    snprintf(revision, sizeof revision, "%llu/%lld/%lld/%ld/%d", /* sin ctime: el chown de cada sesion lo cambia */
+             (unsigned long long)st.st_ino, (long long)st.st_size,
+             (long long)st.st_mtim.tv_sec, st.st_mtim.tv_nsec, getenv("LECTOR_SIN_CSS_DOC") != NULL);
     uint64_t h = mezclar(UINT64_C(14695981039346656037), ruta);
     h = mezclar(mezclar(h, revision), estilo);
     const char *fuentes = getenv("LECTOR_FUENTES_LECTURA");

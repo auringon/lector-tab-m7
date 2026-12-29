@@ -23,6 +23,8 @@ typedef struct Pantalla {
 } Pantalla;
 
 extern Pantalla P_inicio, P_bib, P_hist, P_leer, P_ajustes, P_musica, P_reprod, P_wifi, P_arch, P_term;
+extern Pantalla P_paquetes;
+void paquetes_tick(void);
 extern const Pantalla *actual;
 
 void ir(const Pantalla *p);

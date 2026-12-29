@@ -92,7 +92,10 @@ int cmd_red_evento(int argc, char **argv) {
   if (argc < 3 || strcmp(argv[1], "wlan0") ||
       (strcmp(argv[2], "CONNECTED") && strcmp(argv[2], "DISCONNECTED"))) return 0;
   matar("/run/udhcpc.pid", "udhcpc");
-  if (argc > 2 && !strcmp(argv[2], "CONNECTED")) {
+  /* No dejar que STATUS muestre una concesión de la red anterior. */
+  char *limpiar[] = { "ip", "addr", "flush", "dev", "wlan0", NULL };
+  lanzar(limpiar, 1);
+  if (!strcmp(argv[2], "CONNECTED")) {
     pid_t p = fork();
     if (p < 0) return 1;
     if (p == 0) {
@@ -101,7 +104,9 @@ int cmd_red_evento(int argc, char **argv) {
       execlp("udhcpc", "udhcpc", "-b", "-i", "wlan0", "-t", "10", "-T", "1", "-p", "/run/udhcpc.pid", (char *)NULL);
       _exit(127);
     }
-    while (waitpid(p, NULL, 0) < 0) if (errno != EINTR) return 1;
+    int dhcp;
+    while (waitpid(p, &dhcp, 0) < 0) if (errno != EINTR) return 1;
+    if (!WIFEXITED(dhcp) || WEXITSTATUS(dhcp) != 0) return 1;
     /* hora por NTP (maximo 40 s) y al reloj de hardware, sin bloquear a wpa_cli */
     pid_t ayudante = fork();
     if (ayudante < 0) return 1;
@@ -131,9 +136,6 @@ int cmd_red_evento(int argc, char **argv) {
     int st;
     while (waitpid(ayudante, &st, 0) < 0) if (errno != EINTR) return 1;
     return WIFEXITED(st) && WEXITSTATUS(st) == 0 ? 0 : 1;
-  } else {
-    char *a[] = { "ip", "addr", "flush", "dev", "wlan0", NULL };
-    lanzar(a, 1);
   }
   return 0;
 }

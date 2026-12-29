@@ -1,6 +1,7 @@
 /* Pantalla de WiFi: habla con wpa_supplicant por su socket (/run/wpa/wlan0); no pasa claves por la linea de ordenes. */
 #include "ui.h"
 #include <errno.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,11 +38,26 @@ static int wpa(const char *orden, char *resp, int n) {
     close(s); unlink(a.sun_path);
     return r;
 }
-static void hexdec(const char *s, char *o, int n) { /* \xNN del ssid */
+static void hexdec(const char *s, char *o, int n) {
     int k = 0;
     while (*s && k < n - 1) {
-        if (s[0] == '\\' && s[1] == 'x' && s[2] && s[3]) { char h[3] = { s[2], s[3], 0 }; o[k++] = (char)strtol(h, NULL, 16); s += 4; }
-        else o[k++] = *s++;
+        unsigned char c = *s++;
+        if (c == '\\' && *s) {
+            switch (*s++) {
+            case 'x': {
+                if (!isxdigit((unsigned char)s[0]) || !isxdigit((unsigned char)s[1])) { o[0] = 0; return; }
+                char h[3] = { s[0], s[1], 0 };
+                c = (unsigned char)strtol(h, NULL, 16); s += 2; break;
+            }
+            case 'n': c = '\n'; break;
+            case 'r': c = '\r'; break;
+            case 't': c = '\t'; break;
+            case 'e': c = 27; break;
+            default: c = s[-1]; break;
+            }
+        }
+        if (!c) { o[0] = 0; return; }
+        o[k++] = c;
     }
     o[k] = 0;
 }
@@ -78,7 +94,7 @@ static int purgar_abiertos(int salvo) {
 }
 static int guardar_config(void) {
     char b[100];
-    if (purgar_abiertos(-1)) { ui_mensaje("No se guardó: no se pudieron limpiar redes abiertas"); return -1; }
+    if (purgar_abiertos(-1)) return -1;
     return wpa("SAVE_CONFIG", b, sizeof b) > 0 && !strncmp(b, "OK", 2) ? 0 : -1;
 }
 
@@ -120,7 +136,8 @@ static void leer(void) {
             if (ng < 40) { snprintf(ids[ng][0], 80, "%s", id); snprintf(ids[ng][1], 80, "%s", ss); abierta[ng] = ab; ng++; }
         }
     }
-    if (wpa("SCAN_RESULTS", b, sizeof b) <= 0) return;
+    if (wpa("SCAN_RESULTS", b, sizeof b) <= 0) b[0] = 0;
+    int hay_activa = 0;
     char *sp; for (char *l = strtok_r(b, "\n", &sp); l; l = strtok_r(NULL, "\n", &sp)) {
         char *t[5], *p = l; int k = 0; t[0] = p;
         while (k < 4 && (p = strchr(p, '\t'))) { *p++ = 0; t[++k] = p; }
@@ -131,13 +148,23 @@ static void leer(void) {
         r.id = -1; /* un perfil guardado solo se asocia si coinciden SSID y tipo de seguridad */
         for (int i = 0; i < ng; i++) if (!strcmp(ids[i][1], r.ssid) && abierta[i] == !r.clave) { r.guardada = 1; r.id = atoi(ids[i][0]); }
         /* conectada: SSID, tipo de seguridad (key_mgmt) y, si se conoce, el BSSID del STATUS */
-        r.conectada = !strcmp(fase, "COMPLETED") && !strcmp(r.ssid, essid) && (!strcmp(keym, "NONE") == !r.clave);
+        r.conectada = !strcmp(fase, "COMPLETED") && !strcasecmp(r.bssid, bssid_st);
+        if (r.conectada) { r.id = id_activo; r.guardada = !activa_abierta; }
         int dup = -1; /* misma red = mismo SSID y mismo tipo de seguridad: una abierta nunca reemplaza a una protegida */
         for (int i = 0; i < nredes; i++) if (!strcmp(redes[i].ssid, r.ssid) && redes[i].clave == r.clave) dup = i;
         if (dup >= 0) { /* entre varios AP de la misma red se queda el que esta en uso, o el de mas senal */
             int uso_nuevo = bssid_st[0] && !strcasecmp(r.bssid, bssid_st), uso_viejo = bssid_st[0] && !strcasecmp(redes[dup].bssid, bssid_st);
             if (uso_nuevo || (!uso_viejo && redes[dup].dbm < r.dbm)) redes[dup] = r; continue; }
         if (nredes < 40) redes[nredes++] = r;
+    }
+    for (int i = 0; i < nredes; i++) if (redes[i].conectada) hay_activa = 1;
+    if (!hay_activa && !strcmp(fase, "COMPLETED") && essid[0]) {
+        Red *r = &redes[nredes < 40 ? nredes++ : 39];
+        memset(r, 0, sizeof *r);
+        snprintf(r->ssid, sizeof r->ssid, "%s", essid);
+        snprintf(r->marcas, sizeof r->marcas, "%s", keym);
+        r->dbm = -100; r->clave = !activa_abierta; r->guardada = r->clave;
+        r->id = id_activo; r->conectada = 1;
     }
     for (int i = 0; i < nredes; i++) for (int j = i + 1; j < nredes; j++) {
         Red *a = &redes[i], *b2 = &redes[j]; int sw = 0;
@@ -172,7 +199,18 @@ static void conectar(Red *r, const char *clave) {
 }
 static Red elegida;
 static void clave_ok(const char *c) { if (strlen(c) < 8 || strlen(c) > 63) { aviso_w("La clave tiene entre 8 y 63 caracteres"); return; } conectar(&elegida, c); }
-static void olvidar_si(void) { char o[60], b[100]; snprintf(o, sizeof o, "REMOVE_NETWORK %d", elegida.id); wpa(o, b, sizeof b); guardar_config(); leer(); }
+static void olvidar_si(void) {
+    char o[60], b[100];
+    leer();
+    if (elegida.id < 0 || id_activo != elegida.id || strcmp(essid, elegida.ssid)) {
+        aviso_w("La conexión cambió. Volvé a elegir la red."); return;
+    }
+    snprintf(o, sizeof o, "REMOVE_NETWORK %d", elegida.id);
+    if (wpa(o, b, sizeof b) <= 0 || strncmp(b, "OK", 2)) aviso_w("No se pudo olvidar la red");
+    else if (elegida.clave && guardar_config()) aviso_w("Se quitó la red, pero puede volver al reiniciar");
+    else aviso_w(elegida.clave ? "Red olvidada" : "Red desconectada");
+    leer();
+}
 static void conectar_guardada(void) { conectar(&elegida, NULL); }
 static void conectar_abierta(void) { conectar(&elegida, NULL); }
 
@@ -278,8 +316,9 @@ static void w_reloj(void) {
         if (en_intento) {
             n_intento++;
             if (!strcmp(fase, "COMPLETED") && id_activo == intento.id && !strcmp(essid, intento.ssid) && (ip[0] || n_intento > 10)) {
-                en_intento = 0; wpa("ENABLE_NETWORK all", b, sizeof b); if (intento.clave) guardar_config(); /* las abiertas no se guardan: guardar_config tambien borra sus perfiles */
-                if (!ip[0]) aviso_w("Conectó, pero el router no dio dirección");
+                en_intento = 0; wpa("ENABLE_NETWORK all", b, sizeof b);
+                if (intento_nueva && intento.clave && guardar_config()) aviso_w("Conectó, pero no se pudo guardar la red");
+                else if (!ip[0]) aviso_w("Conectó, pero el router no dio dirección");
             } else if (n_intento > 14) {
                 en_intento = 0; char o[60]; if (intento_nueva) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", intento.id); wpa(o, b, sizeof b); }
                 wpa("ENABLE_NETWORK all", b, sizeof b); leer();
@@ -298,7 +337,7 @@ void wifi_vigilar(void) {
         int conectado = !strcmp(fase, "COMPLETED") && id_activo == intento.id && !strcmp(essid, intento.ssid);
         if (intento_nueva && !conectado) { snprintf(o, sizeof o, "REMOVE_NETWORK %d", intento.id); wpa(o, b, sizeof b); }
         wpa("ENABLE_NETWORK all", b, sizeof b); en_intento = 0;
-        if (conectado && intento.clave) guardar_config();
+        if (conectado && intento_nueva && intento.clave && guardar_config()) aviso_w("Conectó, pero no se pudo guardar la red");
     }
     if (!hubo_abierta || en_intento) return;
     static char b[2048]; int activa = 0;

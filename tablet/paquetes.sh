@@ -113,6 +113,10 @@ simular() {
         return 1
     fi
     apk --simulate "$@" > "$base.log" 2>&1 || { error_apk; return 1; }
+    if [ "$op" = upgrade ] && grep -Eq '^WARNING: (opening|updating|fetching|ignoring) ' "$base.log"; then
+        error_apk
+        return 1
+    fi
     # Validar las acciones de apk antes de usar el plan para una confirmación.
     awk -v op="$op" '
         /^[[:space:]]*\([0-9]+\/[0-9]+\)[[:space:]]/ {
@@ -151,18 +155,18 @@ simular() {
                 a["Reinstalling"]="Reinstalar"; a["Replacing"]="Reemplazar"
             }
             { sub(/^[^ ]+/, a[$1] ":"); print }
-            END { if (!NR) print "No se agregarían ni se quitarían paquetes." }
-        ' "$base.acciones"
+            END { if (!NR) print "No hay cambios de paquetes pendientes." }
+        ' "$base.acciones" || return 1
         actual=$(awk '/^I:[0-9]+$/ { n += substr($0, 3) } END { print n + 0 }' "$db" 2>/dev/null)
         awk -v actual="$actual" '
+            BEGIN { unidad["B"] = 1; unidad["KiB"] = 1024; unidad["MiB"] = 1048576
+                    unidad["GiB"] = 1073741824; unidad["TiB"] = 1099511627776 }
             /^OK:/ && match($0, /[0-9]+([.][0-9]+)?[[:space:]]+(KiB|MiB|GiB|TiB|B)([^[:alpha:]]|$)/) {
                 s = substr($0, RSTART, RLENGTH); sub(/[^[:alpha:]]$/, "", s)
                 print "\nTamaño instalado total estimado: " s; visto = 1
                 split(s, t, " ")
                 if (actual > 0 && t[1] + 0 > 0) {
-                    f = (t[2] == "TiB" ? 1024^4 : t[2] == "GiB" ? 1024^3 :
-                         t[2] == "MiB" ? 1024^2 : t[2] == "KiB" ? 1024 : 1)
-                    printf "Cambio aproximado en disco: %+.1f MiB\n", (t[1] * f - actual) / 1024^2
+                    printf "Cambio aproximado en disco: %+.1f MiB\n", (t[1] * unidad[t[2]] - actual) / unidad["MiB"]
                 }
             }
             END { if (!visto) print "\nTamaño estimado: apk no lo informó." }
@@ -195,7 +199,10 @@ if [ "${orden#hacer-}" != "$orden" ]; then
             IFS= read -r plan_arg && IFS= read -r dueno && IFS= read -r resumen &&
             cat > "$base.confirmado"
     } < "$dir/estado" || exit 1
-    [ "$plan_id:$plan_orden:$fase:$plan_arg" = "$anterior:plan-${orden#hacer-}:plan:$arg" ] || exit 1
+    if [ "$plan_id:$plan_orden:$fase:$plan_arg" != "$anterior:plan-${orden#hacer-}:plan:$arg" ]; then
+        publicar error 'El plan ya no está vigente. Volvé a revisar la operación.'
+        exit 1
+    fi
 fi
 
 publicar activo 'Preparando…' || exit 1
@@ -229,11 +236,15 @@ case "$orden" in
         publicar listo "$arg" "$base.detalle";;
     indices)
         mensaje='Actualizando la lista'
-        if correr update; then publicar listo 'Lista de paquetes actualizada.'
+        if correr update && ! grep -Eq '^WARNING: (opening|updating|fetching|ignoring) ' "$base.log"; then
+            publicar listo 'Lista de paquetes actualizada.'
         else error_apk; fi;;
     plan-*|hacer-*)
         op=${orden#*-}
         set -- "$op"
+        # apk 3 puede actualizarse y recalcular el resto en un segundo paso.
+        # La simulación y la ejecución deben usar una sola transacción.
+        [ "$op" != upgrade ] || set -- "$@" --preupgrade=no
         [ -z "$arg" ] || set -- "$@" "$arg"
         simular "$@" || exit 1
         case "$orden" in

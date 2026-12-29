@@ -35,10 +35,32 @@ Convierte la tableta en un lector: al encender abre Linux directo, sin Android n
 
 Hace falta el bootloader desbloqueado (borra los datos) y un sistema con `adb root`; se usó una imagen genérica de phh-treble. **Antes de empezar, respaldá todas las particiones.**
 
-1. `sh armar.sh` en Linux: baja Alpine y verifica su sha256; compila en la PC.
-2. Copiar el contenido de `armado/` a `/data/linux/`. Con `qemu-arm-static`, `armar.sh` instala los paquetes mediante `chroot` (requiere permisos para ello). Si falta, ejecutar desde `/data/linux` en la tableta la orden que imprime el script.
-3. `pc/ssh-clave.sh` y `sh pc/desplegar.sh` en la PC: instalan la clave y relanzan la sesión (con `tinit`, reinician la tableta).
-4. En la tableta, `sh /data/linux/n/instala-arranque.sh` instala el servicio. Con Android iniciado y adb root, ejecutar en la PC `sh tablet/init/instala-tinit.sh activar` para guardar las propiedades e instalar el PID 1. El arranque directo requiere además que el boot propio incluya `init=/system/bin/tinit` en la cmdline (ver `kernel/LEEME.md`). (`activar --adb-root` deja adb de root sin clave: solo para desarrollar.)
+1. En Linux, ejecutá `sh armar.sh` como usuario normal. Requiere las herramientas de [compilación](#compilar-todo-en-la-pc), incluido `qemu-arm` registrado en `binfmt_misc`. Verifica el minirootfs, compila en la PC e instala los paquetes de ejecución en `armado/alpine` con bubblewrap. Usá el árbol solo si el script termina con éxito.
+2. Con Android iniciado y adb root, transferí el árbol a un `/data/linux` nuevo. Desde Bash en la PC, con GNU tar:
+
+   ```bash
+   set -o pipefail
+   "${ADB:-adb}" shell -T 'mkdir /data/linux' &&
+     tar -C armado --exclude=./.armado-lector --owner=0 --group=0 -cf - . |
+       "${ADB:-adb}" shell -T 'tar -xpf - -C /data/linux'
+   ```
+
+3. Creá el directorio de trabajo que usa w3m. Si querés SSH, ejecutá `sh pc/ssh-clave.sh` en la PC, creá `/data/linux/alpine/root/.ssh` con modo 700 y copiá `~/respaldos-tablet/ssh/tableta.pub` ahí como `authorized_keys` con modo 600. Dropbear se abre al iniciar la sesión si encuentra esa clave.
+
+   ```bash
+   "${ADB:-adb}" shell -T 'set -e; d=/data/linux/alpine/home/navegador; mkdir -p "$d"; chown 1001:1001 "$d"; chmod 700 "$d"'
+   ```
+
+4. Instalá el servicio desde Android con `"${ADB:-adb}" shell sh /data/linux/n/instala-arranque.sh`. Para el arranque directo, con Android todavía iniciado, ejecutá `sh tablet/init/instala-tinit.sh activar` en la PC para guardar las propiedades e instalar el PID 1. El arranque directo requiere un boot con `init=/system/bin/tinit` en la cmdline. [Guía del boot](kernel/LEEME.md)
+5. Al arrancar, configurá el WiFi desde el lector. La biblioteca usa `/data/media/0/Libros`, montado en `/root/libros` dentro de Alpine. Para desarrollar con adb en modo directo, `activar --adb-root` habilita adb de root por USB sin autenticación.
+
+### Respaldo de /data/linux
+
+Con adb root disponible, ejecutá en la PC `sh pc/respaldo.sh`. Requiere Android platform-tools con `adb shell -T`, GNU tar y `sha256sum`. Usa `${ADB:-adb}` y guarda cada copia en su propio directorio bajo `~/respaldos-tablet/`. Podés elegir otra ubicación con `--destino DIRECTORIO`. El archivo `linux.tar.gz` contiene la clave WiFi, tiene modo 600 y se publica con `SHA256SUMS` tras verificar ambos en la PC.
+
+Con el lector iniciado, el respaldo incluye los libros montados en `/root/libros`. Pasá `--sin-libros` para omitirlos. Si el enlace con `/data/media/0/Libros` todavía no está montado, los libros de esa carpeta quedan fuera de `/data/linux`. Se conserva el directorio de cada montaje temporal de Alpine y se omite su contenido. Dejá el lector en reposo y evitá actualizar paquetes o copiar libros durante el respaldo.
+
+Desde el directorio del respaldo, volvé a verificarlo con `sha256sum -c SHA256SUMS` y listá su contenido con `tar -tzf linux.tar.gz`. Conservá en privado tanto el respaldo como su suma.
 
 ### Quitar lo que sobra de Android (opcional)
 

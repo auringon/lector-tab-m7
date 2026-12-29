@@ -1,7 +1,7 @@
 #!/bin/sh
 # Arma el sistema completo en armado/ desde cero: descarga, verifica sha256 y copia.
 # No incluye binarios descargados en el repo (armado/ esta en .gitignore).
-# Uso: ./armar.sh            (requiere curl, tar, xz; host Linux recomendado)
+# Uso: ./armar.sh            (Linux: bwrap, qemu-user/binfmt, curl, tar y herramientas de pc/compilar-arm.sh)
 set -eu
 RAIZ=$(CDPATH= cd -P "$(dirname "$0")" && pwd -P)
 ARMADO="${ARMADO:-$RAIZ/armado}"
@@ -35,6 +35,7 @@ descargar() {
 }
 
 descargar "$ALPINE_URL" "$ALPINE_SHA" "$CACHE/alpine-minirootfs-3.25.1-armv7.tar.gz"
+CACHE="$CACHE" sh "$RAIZ/pc/compilar-arm.sh"
 
 # Sistema base (extraido en su propia carpeta)
 rm -rf -- "$ARMADO"
@@ -52,7 +53,6 @@ for f in red.sh musica.sh paquetes.sh; do
 done
 
 # Binarios: se compilan en la PC (pc/compilar-arm.sh, rootfs Alpine armv7 + qemu-user) y se copian al armado; la tableta no lleva gcc.
-sh "$RAIZ/pc/compilar-arm.sh"
 BA="${BUILD_ARM:-$HOME/respaldos-tablet/build-arm}"
 mkdir -p "$ARMADO/n/bin"; for f in tableta botones papel lector-arranque dependencias lector-c SHA256SUMS MANIFIESTO; do cp "$BA/$f" "$ARMADO/n/bin/"; done
 for f in tableta botones papel lector-arranque dependencias; do cp "$BA/$f" "$ARMADO/alpine/root/$f"; done
@@ -60,15 +60,14 @@ mkdir -p "$ARMADO/alpine/root/lector-c"; cp "$BA/lector-c" "$ARMADO/alpine/root/
 cp "$T/entrar.sh" "$T/lector.sh" "$ARMADO/"
 chmod 755 "$ARMADO"/*.sh "$ARMADO"/alpine/root/*.sh
 
-# Paquetes Alpine: requiere qemu-arm-static para ejecutar apk dentro del chroot armv7.
-if command -v qemu-arm-static >/dev/null 2>&1; then
-    cp "$(command -v qemu-arm-static)" "$ARMADO/alpine/usr/bin/"
-    pkgs=$(sed '/^#/d' "$RAIZ/paquetes.txt")
-    set -f
-    # Sin -it: el chroot de armado no tiene tty; resolucion de paquetes por apk.
-    chroot "$ARMADO/alpine" /usr/bin/qemu-arm-static /sbin/apk add --no-cache -- $pkgs
-else
-    echo "AVISO: falta qemu-arm-static; los paquetes NO se instalaron."
-    echo "En la tableta: sh entrar.sh 'apk add --no-cache $(grep -v '^#' "$RAIZ/paquetes.txt" | tr '\n' ' ')'"
-fi
+# Instalar paquetes de ejecución en la PC con el mismo binfmt y sandbox que la compilación.
+set -f
+set -- $(sed '/^[[:space:]]*#/d' "$RAIZ/paquetes.txt")
+bwrap --unshare-user --unshare-pid --unshare-ipc --unshare-uts --die-with-parent --uid 0 --gid 0 \
+    --bind "$ARMADO/alpine" / --proc /proc --dev /dev --tmpfs /tmp \
+    --ro-bind /etc/resolv.conf /etc/resolv.conf --chdir / --clearenv \
+    --setenv PATH /usr/sbin:/usr/bin:/sbin:/bin --setenv HOME /root \
+    /sbin/apk add --no-cache -- "$@"
+
+install -m 755 "$T/pk" "$ARMADO/alpine/usr/bin/pk"
 echo "armado listo en $ARMADO"

@@ -1,6 +1,6 @@
 # Seguir desde otra PC
 
-Estado al 27-12-2026. La tableta ya tiene todo instalado; no hace falta reinstalar nada.
+Notas de continuidad. La tableta ya tiene todo instalado; no hace falta reinstalar nada.
 
 ## Preparar la PC
 
@@ -19,6 +19,7 @@ Este repo es la fuente (`traer.sh` se borró: copiaba desde una carpeta de la PC
 | Subir cambios a la tableta y relanzar el lector | `sh pc/desplegar.sh` |
 | Capturar la pantalla en `capturas/` | `sh pc/cap.sh nombre` |
 | Ejecutar una orden dentro de Alpine | `adb shell "sh /data/linux/entrar.sh 'orden'"` |
+| Respaldar `/data/linux` por USB | `sh pc/respaldo.sh` (opcional `--sin-libros`) |
 | Revisar antes de publicar | `sh revisar.sh` |
 
 - El tono crema se aplica en el chip de pantalla: no sale en las capturas.
@@ -33,16 +34,14 @@ Este repo es la fuente (`traer.sh` se borró: copiaba desde una carpeta de la PC
 - [ ] Conectar a otra red con clave y "Olvidar" una red.
 - [ ] Paquetes: "Actualizar lista" y "Actualizar todo".
 - [ ] Apagar desde la interfaz.
-- [ ] Rehacer el respaldo completo de `/data/linux` (el último es anterior a Música y Paquetes). Mandarlo directo a la PC, no a `/tmp`. Contiene la clave WiFi: no subirlo.
-- [ ] `armar.sh` y la instalación desde cero.
+- [ ] Ejecutar un respaldo nuevo en la tableta y verificar la copia. El último respaldo registrado es anterior a Música y Paquetes.
+- [ ] Probar el armado y la instalación desde cero en un entorno de recuperación. [Instalación](README.md#instalación)
 
-## Recortes (27-12-2026)
+## Compilación y respaldo
 
-- Navegador: Badwolf (WebKitGTK). Se quitaron Firefox, YouTube (`yt`, yt-dlp), NetSurf y el modo GPU; ver README.
-- Seguridad del navegador: Badwolf corre como `navegador` (uid 1001, grupo `aid_inet`, `setpriv --nnp`), definido en `usuarios.sh` y lanzado en `ventana.sh`; sin sandbox de WebKit por el kernel 4.9.
-- Se quitaron también git, perl, neovim, nmap, zsh y demás herramientas de consola; queda lo que figura en `paquetes.txt`.
-- Compilacion (27-12-2026, tarde): TODO se compila en la PC (`pc/compilar-arm.sh`: rootfs Alpine armv7 + bwrap sin root + qemu-user; salida en `~/respaldos-tablet/build-arm/` con `SHA256SUMS` y `MANIFIESTO`). `pc/desplegar.sh` copia los binarios y `reinicia.sh` los instala sin invocar gcc; el camino viejo de compilar en la tableta se eliminó (28-12-2026). `gcc`, `musl-dev` y `linux-headers` (~95 MB) ya no hacen falta en la tableta ni en `paquetes.txt`; se desinstalaron de la tableta el 28-12-2026 (fase 5). La tableta no lleva Python.
-- `/opt/glibc` **no** se puede borrar: es el cargador que usa el `luajit` de KOReader.
+`pc/compilar-arm.sh` compila todo en la PC con Alpine armv7, bubblewrap y qemu-user. Deja `SHA256SUMS` y `MANIFIESTO` en `~/respaldos-tablet/build-arm/`. `pc/desplegar.sh` copia los binarios y `reinicia.sh` los instala. Para una instalación nueva, `armar.sh` prepara también los paquetes de ejecución en la PC.
+
+`pc/respaldo.sh` transmite `/data/linux` directo a la PC con adb root y verifica el archivo. Usá `sha256sum -c SHA256SUMS` dentro del directorio de la copia para repetir la verificación. El archivo es privado porque contiene la clave WiFi. [Alcance y opciones](README.md#respaldo-de-datalinux)
 
 ## Lo que no está en el repo
 
@@ -50,23 +49,19 @@ Los respaldos de las particiones originales de la tableta quedaron sólo en la P
 
 ## Todo en C: binario `tableta` (28-12-2026)
 
-Lo que corre en la tableta pasa de scripts sh a un solo binario estatico `tableta` (`tablet/tableta.c` + `t_*.c`, se compila en la PC con `pc/compilar-arm.sh` y `reinicia.sh` lo instala; no se sube el binario). Subcomandos: `arranque` y `entrar` (lado Android: paradas de servicios por el socket de propiedades, montajes, `/dev`, WiFi en paralelo), `sesion` (Xorg, botones, IceWM, KOReader, sin sondeo de 1 s), `red`/`red-evento`, `sonido` (ioctl ALSA, sin amixer), `musica` y `musica-demonio` (posiciones de mpv, sin Lua).
-Los scripts viejos (`respaldo/`, `sesion.sh`, `abrir-lector.sh`, `sonido.sh`, `musica-mpv.lua`, `red-evento.sh`, `cabeceras.sh`) se borraron el 28-12-2026 tras dos arranques en frío buenos (siguen en git). `lector.sh`, `entrar.sh`, `red.sh` y `musica.sh` son atajos de una línea (`exec`) al binario `tableta`.
-`arranque/lector-arranque.c` (reemplazo de `/system/bin/lector-arranque.sh`) esta escrito y compila, pero NO instalado: `instala-arranque-c.sh` / `revierte-arranque.sh`.
-Ventanas externas, teclado y "abrir libro" ya son C (`tableta ventana/teclado/abrir`, `tablet/t_ventana.c`). Queda como shell solo `paquetes.sh` (instalacion, no corre en el uso normal).
+El binario estático `tableta` prepara Alpine, inicia la sesión y maneja la red y el sonido. `lector.sh`, `entrar.sh`, `red.sh` y `musica.sh` son atajos al binario. `lector-c` se inicia en forma directa y dibuja en el framebuffer. La terminal, los archivos y w3m están integrados al lector. `paquetes.sh` ejecuta las operaciones de apk solicitadas desde la interfaz.
+
+`arranque/lector-arranque.c` compila y su instalación en `/system` sigue pendiente. La instalación documentada usa `lector-arranque.sh`.
 
 ## Limpieza (fase 5, 28-12-2026)
 
 - Repo: se borró el modo GPU (scripts, parches y pruebas de `gpu/`, quedan en git: ver `gpu/LEEME.md`, último commit que los contiene `19be123`), `traer.sh` y capturas viejas. Los atajos son `exec` al binario `tableta`.
 - Tableta: `apk del gcc musl-dev linux-headers` (10 paquetes), `/usr/lib/firefox-esr` (resto de Firefox), locales salvo es/en, `/root/inc`. De 347 a 337 paquetes y ~148 MB libres (`/`: 6 627 488 → 6 476 132 KB usados). Respaldo de la lista: `~/respaldos-tablet/apk-antes-limpieza.txt` y `world-antes-limpieza`.
-- No se tocó: `/opt/glibc` (cargador del luajit de KOReader), mesa/llvm (los exigen xorg-server, mpv y webkit2gtk), DejaVu/Inter, `/root/libros` (5,3 GB de libros).
 
 ## Seguridad y control (28-12-2026)
 - Archivos de control entre procesos (pedido, abrir, ir, directo, pan, dormido, sonando, musica.*): `/run/tableta` (tmpfs propio, root 0700, noexec).
-  Lo monta `preparar()` (t_arranque.c) y lo verifica `dir_control()`; wpa/udhcpc siguen usando `/run` normal. Se despliegan juntos `tableta`, `botones`, `novt.so`, `barra`, `lector-c`.
+  Lo monta `preparar()` (t_arranque.c) y lo verifica `dir_control()`; wpa/udhcpc siguen usando `/run` normal.
 - /dev del chroot: solo null/zero/full/random/urandom/tty/ptmx son 0666; fb0, input, snd, rtc0, mtk_disp_mgr 0600 root (sin mali/ion).
 - doas: `permit persist :wheel as root` (pide clave). La clave se guarda fuera del repo (PC, modo 600). Acceso root de emergencia: `adb root`/`adb shell`.
-- earlyoom `-m 8,4 -s 100,100` prefiere solo badwolf/WebKit; `/tmp` del chroot tmpfs 128 MiB nosuid,nodev.
-- Sesion (t_sesion.c): rota logs >256 KiB cada 30 s, relanza earlyoom; si mueren Xorg o botones la sesion termina como "falla" (lo relanza lector-arranque).
-- `/root/.usar-lector-c` activa lector-c (sin la marca arranca KOReader). Si lector-c termina tres veces seguidas antes de cumplir 20 s por intento, la sesion ignora la marca y abre KOReader. La proxima sesion vuelve a intentar lector-c. Ver [recuperacion](tablet/LEEME.md).
+- La sesión rota logs mayores de 256 KiB, vigila dropbear y cierra w3m o less si falta memoria. Si caen los botones o el lector sale tres veces seguidas antes de los 20 segundos, falla la sesión. [Recuperación](tablet/LEEME.md)
 - Marcas de tiempo `T <ms> etapa ram=` en /data/linux/lector.txt.

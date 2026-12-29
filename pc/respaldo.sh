@@ -27,18 +27,21 @@ temporal=$(mktemp -d ".$prefijo.XXXXXX")
 trap 'rm -rf -- "$temporal"' EXIT
 trap 'exit 1' HUP INT TERM
 
-# Conservar los directorios de montaje vacíos al copiar un sistema activo.
-# El bind de los libros se recorre normalmente.
+# Un bind no recursivo de /data/linux no arrastra proc, sys, dev ni tmp: se ven sus
+# carpetas vacias. Los libros son otro bind y se agregan aparte (salvo --sin-libros).
+# Nunca borrar recursivamente la carpeta de montaje: solo umount y rmdir.
 orden='set -e
 [ "$(id -u)" = 0 ] || { echo "El respaldo requiere adb root." >&2; exit 1; }
-cd /data
-montajes=$(cat /proc/self/mountinfo)
-for ruta in dev proc sys tmp run/tableta; do
-    case "$montajes" in
-        *" /data/linux/alpine/$ruta "*) set -- "$@" "--exclude=linux/alpine/$ruta/*";;
-    esac
-done
-exec tar -czf - "$@" '"$sin_libros"' linux'
+base=/data/local/tmp/respaldo.$$
+r=$base/linux
+mkdir -p $r
+soltar() { umount $r/alpine/root/libros 2>/dev/null || true; umount $r 2>/dev/null || true; rmdir $r $base 2>/dev/null || true; }
+trap soltar EXIT
+trap "exit 1" HUP INT TERM
+mount -o bind /data/linux $r
+[ -n "'"$sin_libros"'" ] || { ! grep -q " /data/linux/alpine/root/libros " /proc/mounts || mount -o bind /data/linux/alpine/root/libros $r/alpine/root/libros; }
+cd $base
+/data/linux/alpine/lib/ld-musl-armhf.so.1 /data/linux/alpine/bin/busybox tar -czf - '"$sin_libros"' linux'
 # shell -T preserva los bytes, separa stderr y propaga el estado remoto (ADB shell v2).
 "$ADB" shell -T "$orden" > "$temporal/linux.tar.gz"
 (

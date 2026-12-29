@@ -20,7 +20,7 @@
 #include <sys/wait.h>
 #define BR "/sys/class/leds/lcd-backlight/brightness"
 #define RUN(n) "/run/tableta/" n /* carpeta de los archivos de control (root, 0700); un solo lugar para cambiarla */
-#define MARCA_MEM RUN("suspender-mem")
+#define MARCA_NO_MEM RUN("no-suspender") /* si existe, solo apaga la pantalla */
 #define CUENTA "/sys/power/wakeup_count"
 static int kf, tf, dormido, brillo = 150;
 static long long ahora(void) {
@@ -183,7 +183,7 @@ static int suspender(struct pollfd *p, nfds_t nfds) {
   char cuenta[32];
   if (liberar() < 0 || leer_cuenta(cuenta, sizeof cuenta) < 0) return -1;
   /* Una tecla ya encolada puede ser anterior a leer el contador. Atenderla antes de dormir. */
-  if (poll(p, nfds, 0) != 0 || cargando() || suena() || access(RUN("pedido"), F_OK) == 0 || access(MARCA_MEM, F_OK) != 0) {
+  if (poll(p, nfds, 0) != 0 || cargando() || suena() || access(RUN("pedido"), F_OK) == 0 || access(MARCA_NO_MEM, F_OK) == 0) {
     errno = EAGAIN;
     return -1;
   }
@@ -273,8 +273,8 @@ int main(int c, char **v) {
   struct pollfd p[3] = {{kf, POLLIN, 0}, {tf, POLLIN, 0}, {ff, POLLIN, 0}};
   struct input_event e[32];
   for (;;) {
-    /* Sin marca, con la pantalla apagada se espera una entrada sin temporizador. */
-    int mem = dormido && !power && !(up && dn) && access(MARCA_MEM, F_OK) == 0;
+    /* Con la marca, o con la pantalla encendida sin reposo, se espera una entrada sin temporizador. */
+    int mem = dormido && !power && !(up && dn) && access(MARCA_NO_MEM, F_OK) != 0;
     long long plazo = -1;
     if (mem) plazo = prox;
     else if (!dormido && lim > 0) plazo = ult + lim;
@@ -319,7 +319,7 @@ int main(int c, char **v) {
       }
     } else dos = 0;
     if (!dormido && lim > 0 && t - ult >= lim) { dormir(); prox = ahora() + 1500; }
-    if (dormido && !power && !(up && dn) && t >= prox && access(MARCA_MEM, F_OK) == 0) {
+    if (dormido && !power && !(up && dn) && t >= prox && access(MARCA_NO_MEM, F_OK) != 0) {
       if (cargando() || suena() || access(RUN("pedido"), F_OK) == 0) { prox = ahora() + 5000; continue; }
       int err = suspender(p, 3) < 0 ? errno : 0;
       if (err != ant) {

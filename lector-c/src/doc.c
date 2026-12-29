@@ -181,11 +181,12 @@ intptr_t doc_marca(Doc *d, int n) {
 }
 
 int doc_desde_marca(Doc *d, intptr_t m) {
-    int r = 0;
-    if (!d->reflujo) return m >= 0 && m < d->npag ? (int)m : 0;
+    int r = -1;
+    if (m == -1) return -1;
+    if (!d->reflujo) return m >= 0 && m < d->npag ? (int)m : -1;
     fz_try(d->ctx) { r = fz_page_number_from_location(d->ctx, d->d, fz_lookup_bookmark(d->ctx, d->d, (fz_bookmark)m)); }
-    fz_catch(d->ctx) { r = 0; }
-    return r < 0 ? 0 : r;
+    fz_catch(d->ctx) { r = -1; }
+    return r >= 0 && r < d->npag ? r : -1;
 }
 
 static void aplanar(fz_context *c, fz_document *doc, fz_outline *o, int nivel, Indice **l, int *n, int *cap) {

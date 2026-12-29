@@ -27,8 +27,8 @@ static void escribir_atomico(const char *f, void (*escribe)(FILE *)) {
 }
 static void w_hist(FILE *o) {
     for (int i = 0; i < nhist; i++)
-        fprintf(o, "%s\t%ld\t%d\t%d\t%d\t%ld\t%.6f\t%d\n", hist[i].ruta, hist[i].t, hist[i].pagina, hist[i].total, hist[i].em,
-                hist[i].marca, hist[i].pct, hist[i].importado);
+        fprintf(o, "%s\t%ld\t%d\t%d\t%d\t-1\t%.6f\t%d\n", hist[i].ruta, hist[i].t, hist[i].pagina, hist[i].total, hist[i].em,
+                hist[i].pct, hist[i].importado);
 }
 static void w_aj(FILE *o) { fprintf(o, "em=%d\noscuro=%d\nmargen=%d\nletra=%d\n", aj.em, aj.oscuro, aj.margen, aj.letra); }
 void est_guardar_hist(void) { escribir_atomico("historial.tsv", w_hist); }
@@ -48,7 +48,7 @@ static void importar_koreader(void) {
         p += 12; char *q = strrchr(p, '"'); if (!q) continue; *q = 0;
         if (access(p, R_OK)) continue;
         Reg *r = &hist[nhist++]; memset(r, 0, sizeof *r);
-        snprintf(r->ruta, sizeof r->ruta, "%s", p); r->t = t; r->importado = 1; r->marca = -1;
+        snprintf(r->ruta, sizeof r->ruta, "%s", p); r->t = t; r->importado = 1;
         char *pt = strrchr(p, '.'), meta[1400];
         snprintf(meta, sizeof meta, "/root/.config/koreader/docsettings%.*s.sdr/metadata%s.lua",
                  pt ? (int)(pt - p) : (int)strlen(p), p, pt ? pt : "");
@@ -84,7 +84,8 @@ void est_cargar(void) {
         Reg *r = &hist[nhist]; memset(r, 0, sizeof *r);
         char *tab = strchr(l, '\t'); if (!tab) continue; *tab = 0;
         snprintf(r->ruta, sizeof r->ruta, "%s", l);
-        if (sscanf(tab + 1, "%ld\t%d\t%d\t%d\t%ld\t%lf\t%d", &r->t, &r->pagina, &r->total, &r->em, &r->marca, &r->pct, &r->importado) >= 6) {
+        /* La columna de la marca de MuPDF se conserva por compatibilidad. */
+        if (sscanf(tab + 1, "%ld\t%d\t%d\t%d\t%*[^\t]\t%lf\t%d", &r->t, &r->pagina, &r->total, &r->em, &r->pct, &r->importado) >= 5) {
             r->pct = limitar_pct(r->pct);
             if (r->total <= 0 || r->pagina < 0) r->pagina = 0;
             else if (r->pagina >= r->total) r->pagina = r->total - 1;
@@ -104,7 +105,7 @@ Reg *est_tocar(const char *ruta) {
     else {
         if (nhist < MAXH) nhist++;
         memmove(&hist[1], &hist[0], (size_t)(nhist - 1) * sizeof *r);
-        memset(&hist[0], 0, sizeof hist[0]); snprintf(hist[0].ruta, sizeof hist[0].ruta, "%s", ruta); hist[0].marca = -1;
+        memset(&hist[0], 0, sizeof hist[0]); snprintf(hist[0].ruta, sizeof hist[0].ruta, "%s", ruta);
     }
     hist[0].t = time(NULL);
     return &hist[0];

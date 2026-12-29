@@ -17,8 +17,8 @@ const char *doc_autor(Doc *d);
 /* Dibuja la pagina n (0..) en grises (255 = blanco) dentro de buf (stride = ancho de la fila).
  * Devuelve el ancho y alto realmente usados (centrados en el area). */
 int doc_dibujar(Doc *d, int n, uint8_t *buf, int stride, int *w, int *h);
-intptr_t doc_marca(Doc *d, int n);  /* posicion estable entre maquetaciones */
-int doc_desde_marca(Doc *d, intptr_t m);
+intptr_t doc_marca(Doc *d, int n);  /* solo valida para esta instancia de Doc */
+int doc_desde_marca(Doc *d, intptr_t m); /* pagina o -1 si no se resuelve */
 int doc_indice(Doc *d, Indice **lista); /* cantidad; liberar con doc_indice_liberar */
 void doc_indice_liberar(Indice *l, int n);
 /* Miniatura de la tapa (pagina 0) en grises, ancho tw; devuelve alto (o 0) */

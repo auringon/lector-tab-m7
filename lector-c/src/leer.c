@@ -56,21 +56,48 @@ static long ult_guardado; static int sin_guardar;
 static int arr_que;  /* que arrastra: 0 nada, 1 pagina, 2 slider de pagina, 3 slider de brillo */
 static char ult_busqueda[80];
 #define MAXM 64
-static intptr_t mk[MAXM]; static int mkpag[MAXM], nmk;
+typedef struct { int pagina, total; } Marcador;
+static Marcador mk[MAXM]; static int mkpag[MAXM], nmk;
 
 static int snap(int v) { int b = 0; for (int i = 1; i < 7; i++) if (abs(SZ[i] - v) < abs(SZ[b] - v)) b = i; return b; }
 
+static int pagina_guardada(int p, int total) {
+    if (p < 0) return 0;
+    if (!hay_pdf && total > 1 && total != npag && p < total) {
+        int64_t numerador = (int64_t)p * (npag - 1) + (total - 1) / 2;
+        p = (int)(numerador / (total - 1));
+    }
+    return p < npag ? p : npag - 1;
+}
+
 /* ---------- marcadores ---------- */
 static void marc_ruta(char *b, size_t n) { snprintf(b, n, "%s/marcadores.tsv", DIRCONF); }
+static int marc_leer_pos(const char *s, Marcador *m) {
+    long p;
+    int total;
+    int campos = sscanf(s, "%ld\t%d", &p, &total);
+    if (campos != 2) {
+        /* En el formato viejo solo los documentos de pagina fija guardaban una pagina. */
+        if (campos != 1 || !hay_pdf) return 0;
+        total = npag;
+    }
+    if (p < 0 || p >= total) return 0;
+    *m = (Marcador){ (int)p, total };
+    return 1;
+}
+static void marc_resolver(void) {
+    for (int i = 0; i < nmk; i++) mkpag[i] = pagina_guardada(mk[i].pagina, mk[i].total);
+}
 static void marc_cargar(void) {
     nmk = 0; char f[300], l[800]; marc_ruta(f, sizeof f);
     FILE *a = fopen(f, "r"); if (!a) return;
     while (fgets(l, sizeof l, a) && nmk < MAXM) {
         char *t = strchr(l, '\t'); if (!t) continue; *t = 0;
         if (strcmp(l, ruta)) continue;
-        mk[nmk] = (intptr_t)atol(t + 1); mkpag[nmk] = doc_desde_marca(doc, mk[nmk]); nmk++;
+        if (marc_leer_pos(t + 1, &mk[nmk])) nmk++;
     }
     fclose(a);
+    marc_resolver();
 }
 static void marc_guardar(void) {
     char f[300], tmp[320], l[800]; marc_ruta(f, sizeof f); snprintf(tmp, sizeof tmp, "%s.tmp.XXXXXX", f);
@@ -78,8 +105,18 @@ static void marc_guardar(void) {
     FILE *o = fdopen(fd, "w"); if (!o) { close(fd); unlink(tmp); return; }
     FILE *a = fopen(f, "r");
     int leido = a != NULL || errno == ENOENT;
-    if (a) { while (fgets(l, sizeof l, a)) { char c[800]; snprintf(c, sizeof c, "%s", l); char *t = strchr(c, '\t'); if (t) *t = 0; if (strcmp(c, ruta)) fputs(l, o); } leido = !ferror(a); fclose(a); }
-    for (int i = 0; i < nmk; i++) fprintf(o, "%s\t%ld\n", ruta, (long)mk[i]);
+    if (a) {
+        while (fgets(l, sizeof l, a)) {
+            char *t = strchr(l, '\t');
+            Marcador anterior;
+            if (t && (size_t)(t - l) == strlen(ruta) && !strncmp(l, ruta, t - l) &&
+                marc_leer_pos(t + 1, &anterior)) continue;
+            fputs(l, o);
+        }
+        leido = !ferror(a);
+        fclose(a);
+    }
+    for (int i = 0; i < nmk; i++) fprintf(o, "%s\t%d\t%d\n", ruta, mk[i].pagina, mk[i].total);
     int ok = leido && !ferror(o) && !fflush(o) && !fsync(fileno(o)); if (fclose(o)) ok = 0;
     if (!ok || rename(tmp, f)) unlink(tmp); /* con el disco lleno no se pisan los marcadores buenos */
 }
@@ -87,15 +124,13 @@ static int marc_en(int p) { for (int i = 0; i < nmk; i++) if (mkpag[i] == p) ret
 static void marc_alternar(void) {
     int i = marc_en(pag);
     if (i >= 0) { memmove(&mk[i], &mk[i + 1], (nmk - i - 1) * sizeof *mk); memmove(&mkpag[i], &mkpag[i + 1], (nmk - i - 1) * sizeof *mkpag); nmk--; ui_mensaje("Marcador quitado"); }
-    else if (nmk < MAXM) { mk[nmk] = doc_marca(doc, pag); mkpag[nmk++] = pag; ui_mensaje("Marcador guardado"); }
+    else if (nmk < MAXM) { mk[nmk] = (Marcador){ pag, npag }; mkpag[nmk++] = pag; ui_mensaje("Marcador guardado"); }
     marc_guardar();
 }
-static void marc_resolver(void) { for (int i = 0; i < nmk; i++) mkpag[i] = hay_pdf ? (int)mk[i] : doc_desde_marca(doc, mk[i]); }
-
 static void guardar(int forzar) {
     if (!doc || nhist == 0 || strcmp(hist[0].ruta, ruta)) return;
     Reg *r = &hist[0];
-    r->pagina = pag; r->total = npag; r->em = em; r->marca = doc_marca(doc, pag); r->importado = 0;
+    r->pagina = pag; r->total = npag; r->em = em; r->importado = 0;
     r->pct = npag > 1 ? (double)pag / (npag - 1) : 0; r->t = time(NULL);
     sin_guardar = 1;
     if (forzar || time(NULL) - ult_guardado >= 3) { est_guardar_hist(); ult_guardado = time(NULL); sin_guardar = 0; }
@@ -145,7 +180,7 @@ void abrir_libro(const char *r0) {
     int p = 0;
     if (g) {
         if (g->importado) p = (int)(g->pct * (npag > 1 ? npag - 1 : 0) + .5);
-        else if (g->marca != -1 || hay_pdf) p = hay_pdf ? g->pagina : doc_desde_marca(d, (intptr_t)g->marca);
+        else p = pagina_guardada(g->pagina, g->total);
     }
     if (p < 0 || p >= npag) p = 0;
     pag = p; Reg *n = est_tocar(r);
@@ -271,9 +306,11 @@ static void ver_indice(void) {
 static void cambiar_letra(int paso) {
     int n = snap(em) + paso; if (n < 0 || n > 6 || SZ[n] == em) return;
     ui_ocupado("Maquetando...");
-    intptr_t m = doc_marca(doc, pag); em = SZ[n]; aj.em = em;
+    intptr_t m = doc_marca(doc, pag); int total = npag; em = SZ[n]; aj.em = em;
     pag_lista = -1;
-    doc_maquetar(doc, em); npag = doc_paginas(doc); pag = doc_desde_marca(doc, m);
+    doc_maquetar(doc, em); npag = doc_paginas(doc);
+    int p = doc_desde_marca(doc, m);
+    pag = p >= 0 ? p : pagina_guardada(pag, total);
     cargar_indice(); marc_resolver();
     pintar_pagina(); guardar(1); est_guardar_aj();
 }

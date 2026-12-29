@@ -9,7 +9,6 @@ typedef struct {
     char ruta[600];
     long t;          /* ultima lectura (epoch) */
     int pagina, total, em;
-    long marca;      /* posicion estable (doc_marca) */
     double pct;      /* avance 0..1 (si viene de KOReader, sirve para abrir en el mismo lugar) */
     int importado;   /* 1 = posicion solo aproximada (pct) */
 } Reg;

@@ -29,6 +29,26 @@ static const int SZ[7] = { 17, 19, 21, 23, 26, 29, 33 };
 static Doc *doc; static char ruta[600], titulo[256];
 static int pag, npag, em, hay_pdf;
 static uint8_t *pbuf; static int pw, ph;
+static uint8_t *siguiente;
+static int pag_lista = -1, sig_w, sig_h, intentar_precarga;
+static const char *operacion;
+static long long inicio_ms;
+static int acierto;
+
+static long long reloj_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+void leer_presentado(void) {
+    if (!operacion) return;
+    long long fin = reloj_ms();
+    fprintf(stderr, "lector: %s t_ms=%lld duracion_ms=%lld pagina=%d/%d precargada=%d\n",
+            operacion, fin, fin - inicio_ms, pag + 1, npag, acierto);
+    operacion = NULL;
+}
+
 static int barras, hoja, modo_indice, pag_sel = -1, brillo_sel = -1;
 static Indice *idx; static int nidx; static Despl didx;
 static const Pantalla *volver;
@@ -80,11 +100,21 @@ static void guardar(int forzar) {
     sin_guardar = 1;
     if (forzar || time(NULL) - ult_guardado >= 3) { est_guardar_hist(); ult_guardado = time(NULL); sin_guardar = 0; }
 }
-static void pintar_pagina(void) { if (doc && !doc_dibujar(doc, pag, pbuf, PW, &pw, &ph)) pw = ph = 0; }
+static void pintar_pagina(void) {
+    acierto = pag == pag_lista;
+    if (acierto) {
+        uint8_t *anterior = pbuf;
+        pbuf = siguiente; siguiente = anterior;
+        pw = sig_w; ph = sig_h;
+    } else if (!doc_dibujar(doc, pag, pbuf, PW, &pw, &ph)) pw = ph = 0;
+    pag_lista = -1;
+    intentar_precarga = pag < npag - 1;
+}
 static void ir_pag(int n) {
     if (n < 0) n = 0;
     if (n >= npag) n = npag - 1;
     if (n == pag) return;
+    inicio_ms = reloj_ms(); operacion = "cambio";
     pag = n; pintar_pagina(); guardar(0); redibujar();
 }
 static const char *capitulo(int p) {
@@ -100,12 +130,14 @@ void abrir_libro(const char *r0) {
     if (!realpath(r0, rr) || strncmp(rr, pre, strlen(pre))) { ui_mensaje("Ruta de libro no permitida"); return; }
     if (strlen(rr) >= sizeof r) { ui_mensaje("Ruta de libro demasiado larga"); return; }
     strcpy(r, rr);
+    long long inicio = reloj_ms();
     ui_ocupado("Abriendo...");
     Reg *g = est_buscar(r);
     int e = g && g->em >= 17 && g->em <= 33 && !g->importado ? SZ[snap(g->em)] : SZ[snap(aj.em)];
     Doc *d = doc_abrir(r, PW, PH, 0, e, aj.letra);
     if (!d) { ui_mensaje("No se pudo abrir el libro"); return; }
     if (doc) { guardar(1); doc_cerrar(doc); }
+    pag_lista = -1;
     doc = d; em = e; npag = doc_paginas(d); hay_pdf = !doc_reflujo(d);
     snprintf(ruta, sizeof ruta, "%s", r);
     snprintf(titulo, sizeof titulo, "%s", doc_titulo(d)[0] ? doc_titulo(d) : strrchr(r, '/') ? strrchr(r, '/') + 1 : r);
@@ -123,11 +155,13 @@ void abrir_libro(const char *r0) {
     pintar_pagina(); guardar(1);
     if (actual != &P_leer) volver = actual;
     barras = hoja = modo_indice = 0; pag_sel = brillo_sel = -1;
+    inicio_ms = inicio; operacion = "apertura";
     ir(&P_leer);
 }
 static void cerrar_libro(void) {
     guardar(1);
     if (idx) { doc_indice_liberar(idx, nidx); idx = NULL; nidx = 0; }
+    free(siguiente); siguiente = NULL; pag_lista = -1; operacion = NULL;
     doc_cerrar(doc); doc = NULL; barras = hoja = 0;
     ir(volver && volver != &P_leer ? volver : &P_inicio);
 }
@@ -238,6 +272,7 @@ static void cambiar_letra(int paso) {
     int n = snap(em) + paso; if (n < 0 || n > 6 || SZ[n] == em) return;
     ui_ocupado("Maquetando...");
     intptr_t m = doc_marca(doc, pag); em = SZ[n]; aj.em = em;
+    pag_lista = -1;
     doc_maquetar(doc, em); npag = doc_paginas(doc); pag = doc_desde_marca(doc, m);
     cargar_indice(); marc_resolver();
     pintar_pagina(); guardar(1); est_guardar_aj();
@@ -326,7 +361,14 @@ static void leer_tecla(unsigned long k) {
     else if (k == XK_Left || k == XK_Prior) ir_pag(pag - 1);
     else if (k == XK_m) { barras = !barras; redibujar(); }
 }
-static void leer_reloj(void) { if (sin_guardar && time(NULL) - ult_guardado >= 3) guardar(1); }
+static void leer_reloj(void) {
+    if (sin_guardar && time(NULL) - ult_guardado >= 3) guardar(1);
+    if (!intentar_precarga || operacion || barras || hoja || modo_indice || !doc) return;
+    intentar_precarga = 0;
+    if (!siguiente) siguiente = malloc((size_t)PW * PH);
+    if (siguiente && doc_dibujar(doc, pag + 1, siguiente, PW, &sig_w, &sig_h))
+        pag_lista = pag + 1;
+}
 Pantalla P_leer = { leer_dibujar, leer_tocar, leer_arrastrar, leer_reloj, NULL, leer_tecla };
 void leer_guardar_todo(void) { if (doc) guardar(1); }
 void leer_ir_pagina(int n) { if (doc) { ir_pag(n - 1); barras = hoja = 0; } }

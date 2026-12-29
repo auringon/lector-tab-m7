@@ -1,5 +1,6 @@
 #include "memo.h"
 #include "doc.h"
+#include "indice_cache.h"
 #include <mupdf/fitz.h>
 #include <stdio.h>
 #include <math.h>
@@ -12,6 +13,7 @@ struct Doc {
     fz_document *d;
     FILE *fp;
     int aw, ah, lw, em, reflujo, npag;
+    char prefijo[256], layout[352];
     char titulo[256], autor[160];
 };
 
@@ -33,9 +35,36 @@ static fz_font *cargar_fuente(fz_context *ctx, const char *nombre, int negrita, 
     return f;
 }
 
+static void ruta_layout(Doc *d) {
+    if (d->prefijo[0])
+        snprintf(d->layout, sizeof d->layout, "%s-%s-%dx%d-%d.acc", d->prefijo,
+                 FZ_VERSION, d->lw, d->ah, d->em);
+}
+
+static void guardar_layout(Doc *d) {
+    if (!d->layout[0] || !fz_document_supports_accelerator(d->ctx, d->d)) return;
+    char tmp[384];
+    snprintf(tmp, sizeof tmp, "%s.XXXXXX", d->layout);
+    int fd = mkstemp(tmp);
+    if (fd < 0) return;
+    close(fd);
+    fz_try(d->ctx) {
+        fz_save_accelerator(d->ctx, d->d, tmp);
+        if (rename(tmp, d->layout)) unlink(tmp);
+    } fz_catch(d->ctx) { unlink(tmp); }
+}
+
 static fz_document *abrir_doc(Doc *d, const char *ruta) {
     fz_context *ctx = d->ctx;
-    if (!d->fp) return fz_open_document(ctx, ruta);
+    if (!d->fp) {
+        if (d->layout[0] && !access(d->layout, R_OK)) {
+            fz_document *acel = NULL;
+            fz_try(ctx) { acel = fz_open_accelerated_document(ctx, ruta, d->layout); }
+            fz_catch(ctx) { acel = NULL; unlink(d->layout); }
+            if (acel) return acel;
+        }
+        return fz_open_document(ctx, ruta);
+    }
     fz_stream *st = fz_open_file_ptr_no_close(ctx, d->fp);
     fz_document *r = NULL;
     fz_try(ctx) r = fz_open_document_with_stream(ctx, ruta, st);
@@ -52,6 +81,7 @@ static Doc *abrir(const char *ruta, FILE *fp, int ancho, int alto, int margen, i
     snprintf(CSS, sizeof CSS, "@page{margin:0} html,body,p,div,li,span,td,h1,h2,h3,h4,h5,h6,blockquote{font-family:%s !important} body{margin:0 !important;padding:0 !important} "
              "body,div,p,blockquote,dd,dl,li,section,article{margin-left:0 !important;margin-right:0 !important;padding-left:0 !important;padding-right:0 !important} p,div,li,blockquote{text-indent:0 !important;text-align:justify !important;line-height:1.57 !important} "
              "p{margin-top:0.25em;margin-bottom:0.25em} img{max-width:100%%}", FAM[familia >= 0 && familia < 3 ? familia : 0]);
+    if (!fp) { epub_prefijo(d->prefijo, ruta, CSS); ruta_layout(d); }
     d->ctx = fz_new_context(NULL, NULL, 12 << 20); /* cache de 12 MB: la tableta tiene 1 GB */
     if (!d->ctx) { if (fp) fclose(fp); free(d); return NULL; }
     fz_try(d->ctx) {
@@ -68,6 +98,7 @@ static Doc *abrir(const char *ruta, FILE *fp, int ancho, int alto, int margen, i
         if (d->reflujo) fz_layout_document(d->ctx, d->d, (float)d->lw, (float)alto, (float)em);
         d->npag = fz_count_pages(d->ctx, d->d);
         if (d->npag <= 0) fz_throw(d->ctx, FZ_ERROR_GENERIC, "documento sin páginas");
+        if (d->layout[0] && access(d->layout, F_OK)) guardar_layout(d);
         d->titulo[0] = 0;
         fz_lookup_metadata(d->ctx, d->d, FZ_META_INFO_TITLE, d->titulo, sizeof d->titulo);
         d->autor[0] = 0; fz_lookup_metadata(d->ctx, d->d, FZ_META_INFO_AUTHOR, d->autor, sizeof d->autor);
@@ -95,9 +126,11 @@ const char *doc_autor(Doc *d) { return d->autor; }
 void doc_maquetar(Doc *d, int em) {
     if (!d->reflujo) return;
     d->em = em;
+    ruta_layout(d);
     fz_try(d->ctx) {
         fz_layout_document(d->ctx, d->d, (float)d->lw, (float)d->ah, (float)em);
         d->npag = fz_count_pages(d->ctx, d->d);
+        guardar_layout(d);
     } fz_catch(d->ctx) {}
 }
 
@@ -171,11 +204,21 @@ static void aplanar(fz_context *c, fz_document *doc, fz_outline *o, int nivel, I
 
 int doc_indice(Doc *d, Indice **lista) {
     int n = 0, cap = 0; *lista = NULL;
+    char archivo[368];
+    if (d->layout[0]) {
+        snprintf(archivo, sizeof archivo, "%s.idx", d->layout);
+        int leidos = indice_leer(archivo, d->npag, lista);
+        if (leidos >= 0) {
+            fprintf(stderr, "lector: indice EPUB en cache (%d entradas)\n", leidos);
+            return leidos;
+        }
+    }
     fz_outline *o = NULL;
     fz_var(o); fz_var(n);
     fz_try(d->ctx) {
         o = fz_load_outline(d->ctx, d->d);
         aplanar(d->ctx, d->d, o, 0, lista, &n, &cap);
+        if (d->layout[0]) indice_escribir(archivo, *lista, n);
     } fz_always(d->ctx) { fz_drop_outline(d->ctx, o); } fz_catch(d->ctx) {}
     return n;
 }

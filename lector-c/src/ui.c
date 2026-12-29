@@ -477,6 +477,7 @@ static void repintar_ahora(void) {
         g_caja(f, AN / 2 - w / 2, NAV_Y - 84, w, 52, 1, aviso, T->bg);
     }
     presentar();
+    if (actual == &P_leer) leer_presentado();
 }
 /* Guion de pruebas: tap X Y | arrastrar X0 Y0 X1 Y1 | tecla N | tick | foto archivo.png | espera (no hace nada) */
 static void guion_correr(const char *ruta) {

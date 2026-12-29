@@ -72,6 +72,7 @@ int ctl_leer(const char *ruta, char *buf, int n);            /* O_NOFOLLOW, arch
 void abrir_libro(const char *ruta);
 void ui_soltar_shm(void);                /* en procesos hijos: suelta la pantalla/tactil (y la memoria compartida con X) */
 void leer_guardar_todo(void);
+void leer_presentado(void);
 void leer_ir_pagina(int n);              /* pruebas: salta a la pagina n (1..) */
 void wifi_vigilar(void);                 /* limpia perfiles WiFi abiertos que ya no se usan (cada pocos segundos) */
 void wifi_cerrar(void);

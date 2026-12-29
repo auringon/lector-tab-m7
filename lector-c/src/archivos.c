@@ -58,7 +58,7 @@ static int en(const char *e, const char *lista) { /* lista = ".pdf.epub." */ cha
 static unsigned icono(const Ent *e) {
     if (e->dir) return 0xF07B; const char *x = ext(e->nombre);
     if (en(x, ".pdf.epub.mobi.fb2.cbz.xps.txt.")) return 0xF02D;
-    if (en(x, ".mp3.m4a.aac.ogg.oga.opus.flac.wav.")) return 0xF001;
+    if (en(x, ".mp3.m4a.m4b.aac.ogg.oga.opus.flac.wav.")) return 0xF001;
     return 0xF15B;
 }
 static void tam_txt(off_t t, char *b, int n) {
@@ -96,7 +96,7 @@ static void abrir_sel(void) {
     size_t base = strlen(LIBROS);
     if (en(x, ".pdf.epub.mobi.fb2.cbz.xps.") && base && !strncmp(sel, LIBROS, base) &&
         (LIBROS[base - 1] == '/' || sel[base] == '/')) { abrir_libro(sel); return; }
-    if (en(x, ".mp3.m4a.aac.ogg.oga.opus.flac.wav.")) { musica_abrir(strstr(sel, "udiolibros") != NULL); return; }
+    if (en(x, ".mp3.m4a.m4b.aac.ogg.oga.opus.flac.wav.")) { musica_abrir(strstr(sel, "udiolibros") != NULL); return; }
     if (strchr(sel, '\'')) { ui_mensaje("Nombre con comilla: usá la terminal"); return; }
     char c[1100]; snprintf(c, sizeof c, "less -R '%s'", sel);
     term_abrir(c, cwd);

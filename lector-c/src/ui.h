@@ -76,7 +76,6 @@ void leer_ir_pagina(int n);              /* pruebas: salta a la pagina n (1..) *
 void wifi_vigilar(void);                 /* limpia perfiles WiFi abiertos que ya no se usan (cada pocos segundos) */
 void wifi_cerrar(void);
 void musica_abrir(int audiolibros);
-void musica_tick(void);                  /* cada segundo desde el bucle principal (temporizador de sueno) */
 int musica_volumen(int d);              /* cambia el volumen de la musica (+-) y devuelve el nuevo */
 void teclado_abrir(const char *titulo, const char *inicial, int clave, void (*ok)(const char *), void (*cancelar)(void));
 void term_abrir(const char *cmd, const char *dir);  /* terminal propia (cmd NULL = shell) */

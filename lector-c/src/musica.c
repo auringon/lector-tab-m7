@@ -56,7 +56,7 @@ static int arrancar(void) {
 }
 
 /* ---------- lista ---------- */
-static const char *AUD[] = { "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", NULL };
+static const char *AUD[] = { "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus", "flac", "wav", NULL };
 static int es_audio(const char *n) { const char *e = strrchr(n, '.'); if (!e) return 0; for (int i = 0; AUD[i]; i++) if (!strcasecmp(e + 1, AUD[i])) return 1; return 0; }
 static int cmp(const void *a, const void *b) { return strcasecmp(((const Pista *)a)->ruta, ((const Pista *)b)->ruta); }
 static void rec(const char *dir, const char *rel) {
@@ -201,18 +201,57 @@ void musica_alternar(void) {
 }
 
 /* ---------- velocidad y temporizador ---------- */
-static const double VEL[6] = { 1.0, 1.25, 1.5, 1.75, 2.0, 0.75 };
+static const char *VEL[6] = { "1.0", "1.25", "1.5", "1.75", "2.0", "0.75" };
 static const char *VEL_T[6] = { "1×", "1,25×", "1,5×", "1,75×", "2×", "0,75×" };
-static int vel_i; static const int DORMIR_MIN[5] = { 0, 15, 30, 45, 60 }; static int dormir_i; static time_t dormir_hasta;
+static int vel_i;
+static const int DORMIR_MIN[] = { 0, 15, 30, 45 };
+static int dormir_i, dormir_restante;
+
 static void velocidad_ciclo(void) {
-    vel_i = (vel_i + 1) % 6; char c[100]; snprintf(c, sizeof c, "[\"set_property\",\"speed\",%.2f]", VEL[vel_i]); orden(c);
+    int siguiente = (vel_i + 1) % 6;
+    char c[100], r[128];
+    snprintf(c, sizeof c, "{\"command\":[\"set_property\",\"speed\",%s],\"request_id\":7}", VEL[siguiente]);
+    if (!ipc(c, r, sizeof r) && strstr(r, "\"error\":\"success\"")) {
+        vel_i = siguiente;
+        redibujar();
+    }
 }
 static void dormir_ciclo(void) {
-    dormir_i = (dormir_i + 1) % 5; dormir_hasta = dormir_i ? time(NULL) + DORMIR_MIN[dormir_i] * 60 : 0;
-    if (dormir_i) { char b[60]; snprintf(b, sizeof b, "Se detiene en %d minutos", DORMIR_MIN[dormir_i]); ui_mensaje(b); } else ui_mensaje("Temporizador apagado");
+    if (arrancar()) { ui_mensaje("No se pudo iniciar el reproductor"); return; }
+    int siguiente = (dormir_i + 1) % 4;
+    char c[120], r[128];
+    snprintf(c, sizeof c, "{\"command\":[\"script-message\",\"dormir\",\"%d\"],\"request_id\":7}", DORMIR_MIN[siguiente]);
+    if (ipc(c, r, sizeof r) || !strstr(r, "\"error\":\"success\"")) {
+        ui_mensaje("No se pudo enviar el temporizador");
+        return;
+    }
+    dormir_i = siguiente;
+    dormir_restante = DORMIR_MIN[siguiente];
+    redibujar();
 }
-void musica_tick(void) { /* desde el bucle principal, cada segundo */
-    if (dormir_hasta && time(NULL) >= dormir_hasta) { dormir_hasta = 0; dormir_i = 0; if (!prop("idle-active", (char[40]){0}, 40)) orden("[\"set_property\",\"pause\",true]"); pausa = 1; redibujar(); }
+static void dormir_leer(void) {
+    int indice = 0, restante = 0, minutos;
+    long long plazo;
+    FILE *f = fopen(RUTA_CONTROL("musica-sueno"), "r");
+    if (f) {
+        struct timespec ahora;
+        if (fscanf(f, "%d %lld", &minutos, &plazo) == 2 && clock_gettime(CLOCK_MONOTONIC, &ahora) == 0) {
+            long long falta = plazo - (ahora.tv_sec * 1000LL + ahora.tv_nsec / 1000000L);
+            for (int i = 1; i < 4; i++) {
+                if (minutos == DORMIR_MIN[i] && falta > 0 && falta <= minutos * 60000LL) {
+                    indice = i;
+                    restante = (int)((falta + 59999) / 60000);
+                    break;
+                }
+            }
+        }
+        fclose(f);
+    }
+    if (indice != dormir_i || restante != dormir_restante) {
+        dormir_i = indice;
+        dormir_restante = restante;
+        redibujar();
+    }
 }
 
 /* ---------- Escuchar: lista ---------- */
@@ -306,8 +345,8 @@ static void r_dibujar(void) {
     g_icono(0xF01E, 400, 770, 34, T->tx); g_caja(g_inter(14, 1), 384, 756, 32, 28, 1, "30", T->tx);
     g_icono(0xF051, 488, 770, 26, T->tx);
     boton(24, 846, 168, 56, VEL_T[vel_i], B_SEC, 0, 0);
-    snprintf(b, sizeof b, "%s", dormir_i ? "" : "Dormir");
-    if (dormir_i) { int m = (int)((dormir_hasta - time(NULL) + 59) / 60); snprintf(b, sizeof b, "%d min", m < 0 ? 0 : m); }
+    if (dormir_i) snprintf(b, sizeof b, "%d min", dormir_restante);
+    else snprintf(b, sizeof b, "Dormir");
     boton(216, 846, 168, 56, b, B_SEC, 0xF186, 0);
     boton(408, 846, 168, 56, "Capítulos", B_SEC, 0xF03A, 0);
     g_icono(0xF027, 36, 934, 18, T->tx2); g_icono(0xF028, 564, 934, 22, T->tx2);
@@ -331,4 +370,6 @@ static void r_arr(int x, int y, int dx, int dy, int fase) {
     if (que == 1 && fase == 2) buscar_abs(x < 24 ? 0 : x > 576 ? 1 : (x - 24) / 552.0);
     else if (que == 2) { double v = (x - 64) / 472.0; if (v < 0) v = 0; if (v > 1) v = 1; vol = (int)(v * 100 + .5); volumen(0); }
 }
-Pantalla P_reprod = { r_dibujar, r_tocar, r_arr, m_reloj, m_entrar, NULL };
+static void r_reloj(void) { m_reloj(); dormir_leer(); }
+static void r_entrar(void) { m_entrar(); dormir_leer(); }
+Pantalla P_reprod = { r_dibujar, r_tocar, r_arr, r_reloj, r_entrar, NULL };

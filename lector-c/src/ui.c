@@ -566,7 +566,7 @@ int main(int argc, char **argv) {
 #endif
         if (fin) break;
         if (pide_foto) { pide_foto = 0; foto(RUTA_CONTROL("captura.png")); }
-        if (time(NULL) != ult) { ult = time(NULL); latido(); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
+        if (time(NULL) != ult) { ult = time(NULL); latido(); if (ult % 5 == 0) wifi_vigilar(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
         if (!fin) repintar_ahora();
         if (fin) break;
 #ifdef USA_X

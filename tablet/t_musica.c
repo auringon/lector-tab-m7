@@ -20,6 +20,7 @@
 #define PIDMPV "/run/tableta/musica.pid"
 #define PIDDEM "/run/tableta/musica-demonio.pid"
 #define FLAG "/run/tableta/sonando"
+#define SUENO "/run/tableta/musica-sueno"
 #define EST_DEF "/root/.musica-estado"
 #define POS_DEF "/root/.config/koreader/musica-posiciones.tsv"
 /* se pueden cambiar por entorno solo para pruebas */
@@ -159,8 +160,25 @@ static double saltar_s;
 static char destino[1024], actual[1024], escrito[1300], ruta_ult[1100], rep[8] = "no";
 static double ultimo, dur;
 static int idle_pendiente;                  /* 1 = esperando 2 s de quietud */
-static long t_idle, t_est, t_pos;
-static long lbl_tiempo(void) { return uptime_ms(); }
+static long long t_idle, t_est, t_pos, t_sueno;
+
+static void programar_sueno(const char *minutos) {
+  if (!strcmp(minutos, "0")) {
+    t_sueno = 0;
+    unlink(SUENO);
+    return;
+  }
+  if (strcmp(minutos, "15") && strcmp(minutos, "30") && strcmp(minutos, "45")) return;
+
+  long long plazo = uptime_ms() + atoll(minutos) * 60000;
+  FILE *f = fopen(SUENO ".n", "w");
+  if (!f) return;
+  int escrito_ok = fprintf(f, "%s %lld\n", minutos, plazo) > 0;
+  if (fclose(f) == 0 && escrito_ok && rename(SUENO ".n", SUENO) == 0)
+    t_sueno = plazo;
+  else
+    unlink(SUENO ".n");
+}
 
 static void mandar(const char *json) {
   size_t n = strlen(json);
@@ -280,7 +298,7 @@ static void al_cambiar(const char *nombre, const char *dato, int hay) {
   if (!strcmp(nombre, "core-idle")) {
     idle_pendiente = 0;
     if (hay && !strcmp(dato, "false")) { poner_sonido(1); return; }
-    idle_pendiente = 1; t_idle = lbl_tiempo() + 2000; /* entre un tema y otro tambien queda quieto un instante */
+    idle_pendiente = 1; t_idle = uptime_ms() + 2000; /* entre un tema y otro tambien queda quieto un instante */
   } else if (!strcmp(nombre, "time-pos")) { if (hay) ultimo = atof(dato); }
   else if (!strcmp(nombre, "duration")) dur = hay ? atof(dato) : 0;
   else if (!strcmp(nombre, "pause")) { if (hay && !strcmp(dato, "true")) guardar_pos(0); }
@@ -346,6 +364,7 @@ static void linea(char *l) {
       if (*p == ',') p++;
     }
     if (!strcmp(a[0], "tocar")) tocar(a[1], a[2], a[3]);
+    else if (!strcmp(a[0], "dormir")) programar_sueno(a[1]);
   }
 }
 
@@ -354,6 +373,7 @@ static void al_term(int x) { (void)x; terminar = 1; }
 
 int cmd_musica_demonio(int argc, char **argv) {
   (void)argc; (void)argv;
+  programar_sueno("0");
   if (getenv("MUSICA_POS")) POS = getenv("MUSICA_POS");
   if (getenv("MUSICA_EST")) EST = getenv("MUSICA_EST");
   const char *sock = getenv("MUSICA_SOCK") ? getenv("MUSICA_SOCK") : SOCK;
@@ -375,16 +395,17 @@ int cmd_musica_demonio(int argc, char **argv) {
   mandar("{\"command\":[\"observe_property\",5,\"path\"]}");
   mandar("{\"command\":[\"observe_property\",6,\"loop-file\"]}");
   mandar("{\"command\":[\"observe_property\",7,\"loop-playlist\"]}");
-  long ahora = lbl_tiempo();
+  long long ahora = uptime_ms();
   t_est = ahora + 15000; t_pos = ahora + 5000;
   char *buf = malloc(1 << 16);
   size_t n = 0;
   if (!buf) return 1;
   while (!terminar) {
-    ahora = lbl_tiempo();
-    long prox = t_est < t_pos ? t_est : t_pos;
+    ahora = uptime_ms();
+    long long prox = t_est < t_pos ? t_est : t_pos;
     if (idle_pendiente && t_idle < prox) prox = t_idle;
-    long espera = prox - ahora;
+    if (t_sueno && t_sueno < prox) prox = t_sueno;
+    long long espera = prox - ahora;
     if (espera < 0) espera = 0;
     struct pollfd pf = { s, POLLIN, 0 };
     int r = poll(&pf, 1, (int)espera);
@@ -399,12 +420,17 @@ int cmd_musica_demonio(int argc, char **argv) {
       memmove(buf, ini, n);
       if (n >= (1 << 16) - 1) n = 0;
     }
-    ahora = lbl_tiempo();
+    ahora = uptime_ms();
+    if (t_sueno && ahora >= t_sueno) {
+      programar_sueno("0");
+      mandar("{\"command\":[\"set_property\",\"pause\",true]}");
+    }
     if (idle_pendiente && ahora >= t_idle) { idle_pendiente = 0; guardar_estado(); poner_sonido(0); }
     if (ahora >= t_est) { t_est = ahora + 15000; if (suena) guardar_estado(); }
     if (ahora >= t_pos) { t_pos = ahora + 5000; if (suena) guardar_pos(0); }
   }
   /* cierre (mpv termino o se pidio parar): como el evento "shutdown" del script Lua */
+  programar_sueno("0");
   guardar_pos(0); guardar_estado(); poner_sonido(0);
   return 0;
 }

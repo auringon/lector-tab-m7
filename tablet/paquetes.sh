@@ -3,7 +3,7 @@ unset LC_ALL LD_LIBRARY_PATH LD_PRELOAD
 export LC_ALL=C
 umask 077
 
-dir=${PAQUETES_DIR:-/tmp/paquetes}
+dir=${PAQUETES_DIR:-/run/tableta/paquetes}
 db=${PAQUETES_DB:-/lib/apk/db/installed}
 world=${PAQUETES_WORLD:-/etc/apk/world}
 orden=$1 id=$2 arg=$3 anterior=$4

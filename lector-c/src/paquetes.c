@@ -10,7 +10,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define DIRECTORIO "/tmp/paquetes"
+#define DIRECTORIO RUTA_CONTROL("paquetes")
 #define ESTADO_Y 280
 #define LISTA_Y 368
 #define FILA 28

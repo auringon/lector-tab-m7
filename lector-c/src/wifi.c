@@ -147,9 +147,14 @@ static void leer(void) {
         r.clave = strstr(r.marcas, "WPA") || strstr(r.marcas, "RSN") || strstr(r.marcas, "SAE") || strstr(r.marcas, "WEP");
         r.id = -1; /* un perfil guardado solo se asocia si coinciden SSID y tipo de seguridad */
         for (int i = 0; i < ng; i++) if (!strcmp(ids[i][1], r.ssid) && abierta[i] == !r.clave) { r.guardada = 1; r.id = atoi(ids[i][0]); }
-        /* conectada: SSID, tipo de seguridad (key_mgmt) y, si se conoce, el BSSID del STATUS */
-        r.conectada = !strcmp(fase, "COMPLETED") && !strcasecmp(r.bssid, bssid_st);
-        if (r.conectada) { r.id = id_activo; r.guardada = !activa_abierta; }
+        /* conectada: BSSID, SSID y tipo de seguridad deben coincidir con STATUS */
+        r.conectada = !strcmp(fase, "COMPLETED") && bssid_st[0] && !strcasecmp(r.bssid, bssid_st) &&
+                      !strcmp(r.ssid, essid) && r.clave == !activa_abierta;
+        if (r.conectada) {
+            r.id = id_activo;
+            r.guardada = !activa_abierta;
+            snprintf(r.marcas, sizeof r.marcas, "%s", keym);
+        }
         int dup = -1; /* misma red = mismo SSID y mismo tipo de seguridad: una abierta nunca reemplaza a una protegida */
         for (int i = 0; i < nredes; i++) if (!strcmp(redes[i].ssid, r.ssid) && redes[i].clave == r.clave) dup = i;
         if (dup >= 0) { /* entre varios AP de la misma red se queda el que esta en uso, o el de mas senal */

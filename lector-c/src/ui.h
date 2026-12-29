@@ -65,7 +65,7 @@ void barra_despl(Despl *d, int y0, int alto);
 
 /* archivos de control compartidos con el resto del sistema (hoy en /tmp; se migraran a /run/tableta cambiando solo esta linea) */
 #define RUTA_CONTROL(n) "/run/tableta/" n
-int ctl_escribir(const char *ruta, const char *texto);       /* unlink + O_EXCL|O_NOFOLLOW, 0600 */
+int ctl_escribir(const char *ruta, const char *texto);       /* temporal 0600 + rename */
 int ctl_leer(const char *ruta, char *buf, int n);            /* O_NOFOLLOW, archivo regular de root; borra al leer; devuelve largo o -1 */
 
 /* acciones */

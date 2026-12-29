@@ -81,6 +81,7 @@ int cmd_musica(int argc, char **argv) {
     if (dir_control(CONTROL)) { perror("/run/tableta"); return 1; }
     int mpv = pid_vivo(PIDMPV);
     if (!mpv) {
+      unlink(FLAG); /* la marca de reproduccion anterior no pertenece al mpv nuevo */
       unlink(SOCK);
       /* Formato de salida FIJO (48k estereo s16) y gapless: mpv no reabre ni resetea el AFE entre temas de distinta
          frecuencia (antes cada cambio dejaba un hueco de 30-70 ms = "golpecito"). nice -5: el hilo de audio compite

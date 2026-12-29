@@ -1,3 +1,4 @@
+#define _GNU_SOURCE
 #include "ui.h"
 #include "estado.h"
 #include "tapas.h"
@@ -13,6 +14,7 @@
 #endif
 #include <poll.h>
 #include <errno.h>
+#include <limits.h>
 #include <linux/input.h>
 #include <signal.h>
 #include <stdio.h>
@@ -352,11 +354,19 @@ void barra_despl(Despl *d, int y0, int alto) {
 
 /* ---------- acciones ---------- */
 int ctl_escribir(const char *ruta, const char *texto) {
-    unlink(ruta);
-    int f = open(ruta, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+    char tmp[PATH_MAX];
+    if (snprintf(tmp, sizeof tmp, "%s.XXXXXX", ruta) >= (int)sizeof tmp) { errno = ENAMETOOLONG; return -1; }
+    int f = mkostemp(tmp, O_CLOEXEC);
     if (f < 0) return -1;
-    int n = (int)strlen(texto), r = write(f, texto, n) == n ? 0 : -1;
-    close(f); return r;
+    size_t n = strlen(texto);
+    ssize_t k = write(f, texto, n);
+    int err = k == (ssize_t)n ? 0 : k < 0 ? errno : EIO;
+    if (close(f) < 0 && !err) err = errno;
+    if (!err && rename(tmp, ruta) == 0) return 0;
+    if (!err) err = errno;
+    unlink(tmp);
+    errno = err;
+    return -1;
 }
 int ctl_leer(const char *ruta, char *buf, int n) {
     int f = open(ruta, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
@@ -371,7 +381,9 @@ int ctl_leer(const char *ruta, char *buf, int n) {
 }
 void apagar(const char *orden) {
     char t[40]; snprintf(t, sizeof t, "%s\n", orden);
-    ctl_escribir(RUTA_CONTROL("pedido"), t);
+    if (ctl_escribir(RUTA_CONTROL("pedido"), t) < 0) {
+        perror("pedido"); ui_mensaje("No se pudo enviar la orden de energía"); return;
+    }
     ui_salir(0);
 }
 
@@ -411,12 +423,16 @@ static void evento(XEvent *e) {
 static void tactil_leer(void) {
     static int x, y, abajo;
     struct input_event e[32]; ssize_t n;
-    while ((n = read(tf, e, sizeof e)) > 0)
-        for (int i = 0; i < n / (int)sizeof e[0]; i++) {
+    while (!fin && (n = read(tf, e, sizeof e)) > 0)
+        for (int i = 0; !fin && i < n / (int)sizeof e[0]; i++) {
             if (e[i].type == EV_ABS) { if (e[i].code == ABS_X) x = e[i].value; else if (e[i].code == ABS_Y) y = e[i].value; }
             else if (e[i].type == EV_KEY && e[i].code == BTN_TOUCH) {
                 if (e[i].value && !abajo) { abajo = 1; ev_abajo(x, y); }
-                else if (!e[i].value && abajo) { abajo = 0; ev_arriba(x, y); }
+                else if (!e[i].value && abajo) {
+                    abajo = 0;
+                    if (access(RUTA_CONTROL("dormido"), F_OK) == 0) gabajo_reset();
+                    else ev_arriba(x, y);
+                }
             } else if (e[i].type == EV_SYN && abajo) ev_mueve(x, y);
         }
 }
@@ -531,7 +547,9 @@ int main(int argc, char **argv) {
 #endif
 #ifdef SOLO_FB
     ctl_fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
-    if (ctl_fd >= 0) inotify_add_watch(ctl_fd, "/run/tableta", IN_DELETE | IN_CREATE | IN_MOVED_TO);
+    if (ctl_fd >= 0 && inotify_add_watch(ctl_fd, RUTA_CONTROL(""), IN_DELETE | IN_CREATE | IN_MOVED_TO) < 0) {
+        close(ctl_fd); ctl_fd = -1;
+    }
 #endif
     ir(&P_inicio);
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--libro") && i + 1 < argc) abrir_libro(argv[++i]); }
@@ -546,6 +564,7 @@ int main(int argc, char **argv) {
 #else
         tactil_leer();
 #endif
+        if (fin) break;
         if (pide_foto) { pide_foto = 0; foto(RUTA_CONTROL("captura.png")); }
         if (time(NULL) != ult) { ult = time(NULL); latido(); if (ult % 5 == 0) wifi_vigilar(); musica_tick(); tapas_trabajando(); if (actual->reloj) actual->reloj(); if (aviso[0] && ult >= aviso_hasta) { aviso[0] = 0; pendiente = 1; } }
         if (!fin) repintar_ahora();
@@ -565,7 +584,7 @@ int main(int argc, char **argv) {
         if (p[2].revents && ui_fd_extra >= 0 && ui_extra_leer) ui_extra_leer();
         if (p[1].revents & POLLIN) teclas_fisicas();
     }
-    wifi_cerrar(); leer_guardar_todo(); est_guardar_hist(); est_guardar_aj();
+    leer_guardar_todo(); est_guardar_hist(); est_guardar_aj(); wifi_cerrar();
     return codigo_salida;
 #endif
 }

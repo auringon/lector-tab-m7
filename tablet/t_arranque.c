@@ -36,7 +36,7 @@ static int propiedad(const char *k, const char *v) {
       send(s, &cmd, 4, MSG_NOSIGNAL) == 4 && send(s, &kl, 4, MSG_NOSIGNAL) == 4 &&
       send(s, k, kl, MSG_NOSIGNAL) == (ssize_t)kl && send(s, &vl, 4, MSG_NOSIGNAL) == 4 &&
       send(s, v, vl, MSG_NOSIGNAL) == (ssize_t)vl)
-    if (read(s, &r, 4) != 4) r = -1;
+    if (recv(s, &r, sizeof r, MSG_WAITALL) != sizeof r) r = -1;
   close(s);
   return r;
 }
@@ -189,14 +189,6 @@ static void ajustes(void) {
     escribir("/sys/block/mmcblk0/queue/scheduler", "noop");
   }
   escribir("/sys/block/mmcblk0/queue/read_ahead_kb", "512");
-  FILE *f = fopen("/sys/power/wake_lock", "r");
-  if (f) {
-    char l[2048];
-    size_t n = fread(l, 1, sizeof l - 1, f);
-    fclose(f);
-    l[n] = 0;
-    for (char *p = strtok(l, " \t\r\n"); p; p = strtok(NULL, " \t\r\n")) escribir("/sys/power/wake_unlock", p);
-  }
 }
 
 static int dueno(const char *ruta, const struct stat *st, int tipo, struct FTW *w) {
@@ -293,10 +285,14 @@ int cmd_arranque(int argc, char **argv) {
   printf("resultado: %s\n", r);
   marca("sesion-terminada");
   nftw("/data/media/0/Libros", dueno, 16, FTW_PHYS);
-  if (!strcmp(r, "apagar") || !strcmp(r, "reiniciar")) cmd_limpiar(0, NULL);
+  int apagar = !strcmp(r, "apagar");
+  int reiniciar = !strcmp(r, "reiniciar");
+  if (apagar || reiniciar) cmd_limpiar(0, NULL);
   sync();
+  if (!apagar && !reiniciar) return 1;
   /* con init de Android: servicio de propiedades; con tinit (sin Android) no existe y se llama directo al kernel */
-  if (!strcmp(r, "apagar")) { if (propiedad("sys.powerctl", "shutdown") != 0) { sync(); reboot(RB_POWER_OFF); } return 0; }
-  if (!strcmp(r, "reiniciar")) { if (propiedad("sys.powerctl", "reboot") != 0) { sync(); reboot(RB_AUTOBOOT); } return 0; }
+  if (propiedad("sys.powerctl", apagar ? "shutdown" : "reboot") == 0) return 0;
+  if (reboot(apagar ? RB_POWER_OFF : RB_AUTOBOOT) < 0) perror(r);
+  else fprintf(stderr, "%s: reboot(2) regresó\n", r);
   return 1; /* lector-arranque.sh reintenta */
 }

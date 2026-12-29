@@ -156,14 +156,17 @@ int cmd_sesion(int argc, char **argv) {
       }
       FILE *f = fopen("/run/tableta/pedido", "r");
       if (f) {
-        char b[64] = "";
-        if (fgets(b, sizeof b, f) && b[0] > ' ') { b[strcspn(b, "\r\n")] = 0; strcpy(res, b); pedido = 1; }
+        char b[64];
+        if (fgets(b, sizeof b, f)) {
+          b[strcspn(b, "\r\n")] = 0;
+          if (!strcmp(b, "apagar") || !strcmp(b, "reiniciar")) { strcpy(res, b); pedido = 1; }
+        }
         fclose(f);
       }
+      if (pedido || kk <= 0 || kb <= 0) break;
       /* memoria cada 3 s; cada 30 s: rota logs y relanza dropbear si murio */
       guardia_memoria();
       if (uptime_ms() >= tic) { tic = uptime_ms() + 30000; rotar_logs(); if (kd <= 0) lanzar_ssh(); }
-      if (pedido || kk <= 0 || kb <= 0) break;
       long long espera = tic - uptime_ms();
       if (espera > 3000) espera = 3000;
       if (espera < 0) espera = 0;
